@@ -48,10 +48,10 @@
 
   const STAGES = [
     { id: 1, name: 'المرج الهادئ', desc: 'تعلّم الأساسيات', goal: 6, obs: 0, walls: false, speedMul: 1.05 },
-    { id: 2, name: 'غابة التحدي', desc: 'عوائق خفيفة', goal: 10, obs: 4, walls: true, speedMul: 1.00 },
-    { id: 3, name: 'وادي الرياح', desc: 'سرعة أعلى', goal: 14, obs: 6, walls: true, speedMul: 0.94 },
-    { id: 4, name: 'كهوف النيون', desc: 'عوائق أكثر', goal: 18, obs: 10, walls: true, speedMul: 0.90 },
-    { id: 5, name: 'قمة العنقاء', desc: 'تحدي أسطوري', goal: 24, obs: 14, walls: true, speedMul: 0.86 },
+    { id: 2, name: 'غابة التحدي', desc: 'تدرّج في السرعة', goal: 10, obs: 0, walls: false, speedMul: 1.00 },
+    { id: 3, name: 'وادي الرياح', desc: 'سرعة أعلى', goal: 14, obs: 0, walls: false, speedMul: 0.94 },
+    { id: 4, name: 'كهوف النيون', desc: 'تحدٍ أسرع', goal: 18, obs: 0, walls: false, speedMul: 0.90 },
+    { id: 5, name: 'قمة العنقاء', desc: 'تحدي أسطوري', goal: 24, obs: 0, walls: false, speedMul: 0.86 },
   ];
 
   const CREATURE = Object.fromEntries(CREATURES.map(c => [c.id, c]));
@@ -60,7 +60,7 @@
 
   const store = (() => { try { localStorage.setItem('__t', '1'); localStorage.removeItem('__t'); return localStorage; } catch (e) { const m = {}; return { getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; } })();
   const KEY = 'neonSnake.evo.v2';
-  let settings = { creature: 'snake', theme: 'neon', diff: 'classic', walls: true, obs: false, grid: true, shake: true, sound: true, nature: true };
+  let settings = { creature: 'snake', theme: 'neon', diff: 'classic', walls: false, obs: false, grid: true, shake: true, sound: true, nature: true };
   let stats = { best: 0, games: 0, food: 0, xp: 0, longest: 0 };
   let profile = { name: 'لاعب محلي', unlockedStage: 1 };
 
@@ -76,6 +76,9 @@
       if (!THEME[settings.theme]) settings.theme = 'neon';
       if (!DIFF[settings.diff]) settings.diff = 'classic';
     } catch (e) {}
+    // barriers removed by design
+    settings.walls = false;
+    settings.obs = false;
   }
   function save() { try { store.setItem(KEY, JSON.stringify({ s: settings, st: stats, p: profile })); } catch (e) {} }
 
@@ -123,6 +126,81 @@
   const cv = $('game'), c = cv.getContext('2d');
   const boardWrap = $('boardWrap'), device = $('device');
   let W=0,H=0,cell=20,dpr=1,bgGrad=null,nebulaCv=null;
+  // ===== 3D (Three.js) =====
+  let use3D=false, r3=null, sc3=null, cam3=null, amb3=null, dir3=null, arena3=null, grid3=null;
+  let snakeMeshes=[], foodMesh=null, bonusMesh=null, floorMesh=null;
+  const v3 = (x,y,z)=> new THREE.Vector3(x,y,z);
+  function cellTo3D(x,y){ const s=1; return { x: (x - COLS/2 + 0.5)*s, z: (y - ROWS/2 + 0.5)*s }; }
+  function disposeMesh(m){ if(!m) return; if(m.geometry) m.geometry.dispose(); if(m.material){ if(Array.isArray(m.material)) m.material.forEach(x=>x.dispose()); else m.material.dispose(); } if(m.parent) m.parent.remove(m); }
+  function clearGroup(arr){ arr.forEach(disposeMesh); arr.length=0; }
+  function init3D(){
+    if(!window.THREE || !boardWrap) return;
+    try{
+      r3 = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+      r3.setPixelRatio(Math.min(2, window.devicePixelRatio||1));
+      r3.setClearColor(0x000000, 0);
+      r3.domElement.style.position='absolute'; r3.domElement.style.inset='0'; r3.domElement.style.width='100%'; r3.domElement.style.height='100%'; r3.domElement.style.pointerEvents='none';
+      cv.style.display='none'; boardWrap.style.position='relative'; boardWrap.appendChild(r3.domElement);
+      sc3 = new THREE.Scene();
+      cam3 = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+      cam3.position.set(0, 18, 16); cam3.lookAt(0,0,0);
+      amb3 = new THREE.AmbientLight(0xffffff, 0.75); sc3.add(amb3);
+      dir3 = new THREE.DirectionalLight(0xffffff, 0.9); dir3.position.set(6,14,8); sc3.add(dir3);
+      const dir2 = new THREE.DirectionalLight(0x88ccff, 0.35); dir2.position.set(-8,10,-6); sc3.add(dir2);
+      const baseGeo = new THREE.BoxGeometry(COLS+1.4, 0.6, ROWS+1.4);
+      const baseMat = new THREE.MeshStandardMaterial({ color:0x120a2e, metalness:0.25, roughness:0.55 });
+      arena3 = new THREE.Mesh(baseGeo, baseMat); arena3.position.y = -0.35; sc3.add(arena3);
+      const floorGeo = new THREE.PlaneGeometry(COLS, ROWS);
+      const floorMat = new THREE.MeshStandardMaterial({ color:0x1a103f, metalness:0.15, roughness:0.75, transparent:true, opacity:0.96 });
+      floorMesh = new THREE.Mesh(floorGeo, floorMat); floorMesh.rotation.x = -Math.PI/2; floorMesh.position.y = -0.04; sc3.add(floorMesh);
+      grid3 = new THREE.GridHelper(COLS, COLS, 0x6b5cff, 0x3a2a66); grid3.position.y = -0.02; if(grid3.material){ grid3.material.transparent=true; grid3.material.opacity=0.32; } sc3.add(grid3);
+      // 3D border frame (visual only, no barriers)
+      const frameMat = new THREE.MeshStandardMaterial({ color:0x3a2a66, emissive:0x221144, emissiveIntensity:0.25, metalness:0.3, roughness:0.4, transparent:true, opacity:0.85 });
+      const tbar=0.18, hbar=0.25, len=COLS+0.4;
+      const bars=[{x:0,z:-(ROWS/2+0.2),sx:len,sz:tbar},{x:0,z:(ROWS/2+0.2),sx:len,sz:tbar},{x:-(COLS/2+0.2),z:0,sx:tbar,sz:ROWS+0.4},{x:(COLS/2+0.2),z:0,sx:tbar,sz:ROWS+0.4}];
+      bars.forEach(b=>{ const g=new THREE.BoxGeometry(b.sx,hbar,b.sz); const m=new THREE.Mesh(g, frameMat.clone()); m.position.set(b.x,0.08,b.z); sc3.add(m); });
+      use3D = true;
+    }catch(e){ use3D=false; }
+  }
+  function sync3DTheme(){
+    if(!use3D) return; const t=theme();
+    const bg = parseInt((t.bg[0]||'#1a103f').replace('#',''),16);
+    if(floorMesh && floorMesh.material){ floorMesh.material.color.setHex(bg); }
+    if(arena3 && arena3.material){ arena3.material.color.setHex(parseInt((t.bg[t.bg.length-1]||'#120a2e').replace('#',''),16)); }
+    if(grid3 && grid3.material){ const gcol = t.lcd?0x2f3f14:parseInt((t.wall||'#6b5cff').replace('#',''),16); if(grid3.material.color) grid3.material.color.setHex(gcol); }
+    if(dir3) dir3.color.setHex(parseInt((t.ui[0]||'#ffffff').replace('#',''),16));
+  }
+  function makeSnakeMat(col){ return new THREE.MeshStandardMaterial({ color: new THREE.Color(col), emissive: new THREE.Color(col), emissiveIntensity:0.35, metalness:0.25, roughness:0.35 }); }
+  function ensureSnakeMeshes(){
+    if(!use3D) return;
+    while(snakeMeshes.length < G.snake.length){ const geo=new THREE.BoxGeometry(0.82,0.82,0.82); const m=new THREE.Mesh(geo, makeSnakeMat('#22e0ff')); sc3.add(m); snakeMeshes.push(m); }
+    while(snakeMeshes.length > G.snake.length){ const m=snakeMeshes.pop(); disposeMesh(m); }
+  }
+  function update3DObjects(now,t){
+    if(!use3D) return;
+    ensureSnakeMeshes();
+    const n=G.snake.length;
+    for(let i=0;i<n;i++){
+      const p=slidePos(i,t); const pos=cellTo3D(p.x,p.y);
+      const m=snakeMeshes[i]; m.position.set(pos.x, i===0?0.42:0.34, pos.z);
+      const col=segColor(i,n,now); if(m.material){ m.material.color.set(col); m.material.emissive.set(col); m.material.emissiveIntensity = i===0?0.55:0.28; }
+      const sc = i===0?1.05:Math.max(0.72, 0.95 - i*0.01);
+      m.scale.set(sc, i===0?1.0:0.85, sc);
+    }
+    if(G.food){
+      if(!foodMesh){ const geo=new THREE.SphereGeometry(0.32,18,14); const mat=new THREE.MeshStandardMaterial({color:0xff4d6d, emissive:0xff2ea6, emissiveIntensity:0.5, metalness:0.2, roughness:0.3}); foodMesh=new THREE.Mesh(geo,mat); sc3.add(foodMesh); }
+      const fp=cellTo3D(G.food.x,G.food.y); foodMesh.visible=true; foodMesh.position.set(fp.x, 0.35 + Math.sin(now/250)*0.06, fp.z); foodMesh.rotation.y = now*0.0025;
+      const fcol=parseInt((theme().foodGlow||'#ff2ea6').replace('#',''),16); foodMesh.material.color.setHex(fcol); foodMesh.material.emissive.setHex(fcol);
+    } else if(foodMesh){ foodMesh.visible=false; }
+    if(G.bonus){
+      if(!bonusMesh){ const geo=new THREE.OctahedronGeometry(0.34,0); const mat=new THREE.MeshStandardMaterial({color:0xffc233, emissive:0xffc233, emissiveIntensity:0.7, metalness:0.4, roughness:0.2}); bonusMesh=new THREE.Mesh(geo,mat); sc3.add(bonusMesh); }
+      const bp=cellTo3D(G.bonus.x,G.bonus.y); bonusMesh.visible=true; bonusMesh.position.set(bp.x, 0.45 + Math.sin(now/220)*0.08, bp.z); bonusMesh.rotation.y=now*0.004; bonusMesh.rotation.x=now*0.002;
+      const bcol=G.bonus.star?0xffc233:0x5aa2ff; bonusMesh.material.color.setHex(bcol); bonusMesh.material.emissive.setHex(bcol);
+    } else if(bonusMesh){ bonusMesh.visible=false; }
+    if(grid3) grid3.visible = !!settings.grid;
+    cam3.position.x = Math.sin(now*0.00008)*0.6; cam3.lookAt(0,0,0);
+  }
+  function render3D(now,dt){ if(!use3D||!r3) return; const t=(G.mode==='playing'||G.mode==='menu'||G.mode==='paused'||G.mode==='countdown')?clamp(G.acc/G.tick,0,1):1; update3DObjects(now,t); r3.render(sc3,cam3); }
   const G = {
     mode:'menu', demo:true, won:false,
     snake:[], prev:[], dir:{x:1,y:0}, queue:[], grow:0,
@@ -159,21 +237,21 @@
   function autopilot(){ const target=G.bonus||G.food; if(!target) return; const d=G.dir; const opts=[d,{x:-d.y,y:d.x},{x:d.y,y:-d.x}]; let best=null,bestCost=Infinity; for(const o of opts){ let nx=G.snake[0].x+o.x, ny=G.snake[0].y+o.y; if(!cellSafe(nx,ny)) continue; if(!settings.walls){ nx=(nx+COLS)%COLS; ny=(ny+ROWS)%ROWS; } let dx=Math.abs(nx-target.x), dy=Math.abs(ny-target.y); if(!settings.walls){ dx=Math.min(dx,COLS-dx); dy=Math.min(dy,ROWS-dy);} let open=0; for(const q of [{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}]) if(cellSafe(nx+q.x,ny+q.y)) open++; const cost=dx+dy-open*0.75+Math.random()*0.35; if(cost<bestCost){bestCost=cost; best=o;} } G.queue=best?[best]:[]; }
   function enqueue(d){ const last=G.queue.length?G.queue[G.queue.length-1]:G.dir; if(d.x===-last.x && d.y===-last.y) return; if(d.x===last.x && d.y===last.y) return; if(G.queue.length<3) G.queue.push(d); }
 
-  function updateStageUI(){ const st=stage(); $('stageName').textContent = `مرحلة ${st.id}: ${st.name}`; $('stageDesc').textContent = st.desc; const goal=st.goal; const prog=clamp(G.stageFood/goal,0,1); $('stageProg').style.width = (prog*100)+'%'; $('stageTarget').textContent = `اجمع ${goal} طعام لإكمال المرحلة • العوائق: ${st.obs || (settings.obs? 'نشطة':'—')} • الجدران: ${st.walls? 'مفعّلة':'اختياري'}`; $('hudGoal').textContent = `${Math.min(G.stageFood,goal)}/${goal}`; $('hudLevel').textContent = String(st.id); }
+  function updateStageUI(){ const st=stage(); $('stageName').textContent = `مرحلة ${st.id}: ${st.name}`; $('stageDesc').textContent = st.desc; const goal=st.goal; const prog=clamp(G.stageFood/goal,0,1); $('stageProg').style.width = (prog*100)+'%'; $('stageTarget').textContent = `اجمع ${goal} طعام لإكمال المرحلة • بدون حواجز (التفاف حر)`; $('hudGoal').textContent = `${Math.min(G.stageFood,goal)}/${goal}`; $('hudLevel').textContent = String(st.id); }
 
-  function newRun(demo){ G.demo=demo; G.won=false; G.snake=[{x:10,y:10},{x:9,y:10},{x:8,y:10},{x:7,y:10}]; G.prev=G.snake.map(p=>({...p})); G.dir={x:1,y:0}; G.queue=[]; G.grow=0; G.score=0; G.apples=0; G.stageFood=0; G.acc=0; G.gt=0; G.obstacles=[]; G.bonus=null; G.nextBonusAt=rand(6000,10000); G.particles=[]; G.floaters=[]; G.rings=[]; G.recordShown=false; const cr=creature(); G.shield = (cr.id==='turtle'); G.revive = (cr.id==='phoenix'); if(!demo){ const st=stage(); if(st.walls) settings.walls = true; syncToggle('tgWalls', settings.walls); if(st.obs>0) spawnObstacles(st.obs); else if(settings.obs) spawnObstacles(4); } G.tick = demo?140:calcTick(); spawnFood(); $('hudBestBox').classList.remove('record'); updateStageUI(); updateHUD(); }
+  function newRun(demo){ G.demo=demo; G.won=false; G.snake=[{x:10,y:10},{x:9,y:10},{x:8,y:10},{x:7,y:10}]; G.prev=G.snake.map(p=>({...p})); G.dir={x:1,y:0}; G.queue=[]; G.grow=0; G.score=0; G.apples=0; G.stageFood=0; G.acc=0; G.gt=0; G.obstacles=[]; G.bonus=null; G.nextBonusAt=rand(6000,10000); G.particles=[]; G.floaters=[]; G.rings=[]; G.recordShown=false; const cr=creature(); G.shield = (cr.id==='turtle'); G.revive = (cr.id==='phoenix'); settings.walls = false; settings.obs = false; syncToggle('tgWalls', false); syncToggle('tgObs', false); G.tick = demo?140:calcTick(); spawnFood(); $('hudBestBox').classList.remove('record'); updateStageUI(); updateHUD(); }
 
   function die(now, reason='hit'){ if(G.demo){ burst((G.snake[0].x+.5)*cell,(G.snake[0].y+.5)*cell,10,[creature().glow||'#9bbc0f','#fff']); newRun(true); return; }
     // turtle shield
     if(G.shield && (reason==='self')){ G.shield=false; toast('🛡️ درع السلحفاة حماك!'); sBonus(); // trim a bit to recover
       const keep=Math.max(4, Math.floor(G.snake.length*0.7)); G.snake=G.snake.slice(0,keep); G.prev=G.snake.map(p=>({...p})); G.queue=[]; return; }
     // phoenix revive
-    if(G.revive){ G.revive=false; toast('🔥 عنقاء النيون بعثت من جديد!'); sBonus(); confetti(); const head=G.snake[0]||{x:10,y:10}; G.snake=[{x:head.x,y:head.y},{x:clamp(head.x-1,0,COLS-1),y:head.y},{x:clamp(head.x-2,0,COLS-1),y:head.y},{x:clamp(head.x-3,0,COLS-1),y:head.y}]; G.prev=G.snake.map(p=>({...p})); G.dir={x:1,y:0}; G.queue=[]; G.grow=0; G.obstacles=[]; const st=stage(); if(st.obs>0) spawnObstacles(st.obs); return; }
+    if(G.revive){ G.revive=false; toast('🔥 عنقاء النيون بعثت من جديد!'); sBonus(); confetti(); const head=G.snake[0]||{x:10,y:10}; G.snake=[{x:head.x,y:head.y},{x:(head.x-1+COLS)%COLS,y:head.y},{x:(head.x-2+COLS)%COLS,y:head.y},{x:(head.x-3+COLS)%COLS,y:head.y}]; G.prev=G.snake.map(p=>({...p})); G.dir={x:1,y:0}; G.queue=[]; G.grow=0; G.obstacles=[]; return; }
     G.mode='dying'; G.deathAt=now; sDeath(); const t=theme(); burst((G.snake[0].x+.5)*cell,(G.snake[0].y+.5)*cell,26,[t.lcd?'#2f3f14':'#ff3b5c', creature().glow||'#fff', '#ffb020']); if(settings.shake){ device.classList.remove('shake'); void device.offsetWidth; device.classList.add('shake'); } syncPause(); duckMusic(); }
 
-  function advanceStage(){ const st=stage(); const finished = G.stageFood >= st.goal; if(!finished) return; if(G.stageIndex < STAGES.length-1){ G.stageIndex++; profile.unlockedStage = Math.max(profile.unlockedStage, G.stageIndex+1); save(); toast(`🗺️ مرحلة جديدة: ${stage().name}`); sLevel(); ring(G.snake[0], theme().wall); if(stage().obs>0) spawnObstacles(Math.max(0, stage().obs - G.obstacles.length)); G.tick = calcTick(); updateStageUI(); } else { G.won = true; G.score += 1000; stats.xp += 200; finishOver(true); } }
+  function advanceStage(){ const st=stage(); const finished = G.stageFood >= st.goal; if(!finished) return; if(G.stageIndex < STAGES.length-1){ G.stageIndex++; profile.unlockedStage = Math.max(profile.unlockedStage, G.stageIndex+1); save(); toast(`🗺️ مرحلة جديدة: ${stage().name}`); sLevel(); ring(G.snake[0], theme().wall); G.obstacles=[]; G.tick = calcTick(); updateStageUI(); } else { G.won = true; G.score += 1000; stats.xp += 200; finishOver(true); } }
 
-  function step(now){ if(G.demo) autopilot(); if(G.queue.length) G.dir = G.queue.shift(); let nx=G.snake[0].x+G.dir.x, ny=G.snake[0].y+G.dir.y; if(settings.walls){ if(nx<0||ny<0||nx>=COLS||ny>=ROWS){ die(now,'wall'); return; } } else { nx=(nx+COLS)%COLS; ny=(ny+ROWS)%ROWS; } const selfHit = hitsBody(nx,ny,G.grow===0); const obsHit = hitsObs(nx,ny); if(selfHit || obsHit){ die(now, selfHit?'self':'obs'); return; } G.prev=G.snake.map(p=>({...p})); G.snake.unshift({x:nx,y:ny}); if(G.grow>0) G.grow--; else G.snake.pop();
+  function step(now){ if(G.demo) autopilot(); if(G.queue.length) G.dir = G.queue.shift(); let nx=G.snake[0].x+G.dir.x, ny=G.snake[0].y+G.dir.y; nx=(nx+COLS)%COLS; ny=(ny+ROWS)%ROWS; const selfHit = hitsBody(nx,ny,G.grow===0); if(selfHit){ die(now,'self'); return; } G.prev=G.snake.map(p=>({...p})); G.snake.unshift({x:nx,y:ny}); if(G.grow>0) G.grow--; else G.snake.pop();
     const cr=creature();
     if(G.food && nx===G.food.x && ny===G.food.y){ const at={x:nx,y:ny}; eatBurst(at); if(!G.demo){ const gain=Math.round(10*cr.score); G.score+=gain; G.apples++; G.stageFood++; stats.food++; stats.xp += Math.round(2*cr.score); G.grow += cr.grow; floater(at,'+'+gain, theme().lcd?'#2f3f14':'#fff'); sEat(G.apples); if(G.stageFood>=stage().goal){ advanceStage(); } if(stats.best>0 && G.score>stats.best && !G.recordShown){ G.recordShown=true; toast('👑 تجاوزت رقمك القياسي!'); $('hudBestBox').classList.add('record'); } } else if(G.snake.length<14) G.grow+=1; const ok=spawnFood(); if(!ok){ if(G.demo){ newRun(true); return; } G.won=true; G.score+=1000; finishOver(true); return; } if(!G.demo){ updateHUD(); updateStageUI(); } }
     if(G.bonus && nx===G.bonus.x && ny===G.bonus.y){ const b=G.bonus, at={x:nx,y:ny}; eatBurst(at); ring(at,b.star?'#ffc233':'#5aa2ff'); if(!G.demo){ G.score+=b.worth; stats.xp += Math.round(b.worth/5); G.grow += b.grow; floater(at,'+'+b.worth,b.star?'#ffc233':'#5aa2ff'); sBonus(); toast(b.star?'⭐ نجمة! +' + b.worth:'💎 جوهرة! +' + b.worth); if(stats.best>0 && G.score>stats.best && !G.recordShown){ G.recordShown=true; toast('👑 تجاوزت رقمك القياسي!'); $('hudBestBox').classList.add('record'); } updateHUD(); } else if(G.snake.length<14) G.grow+=1; G.bonus=null; G.nextBonusAt=G.gt+rand(9000,16000); }
@@ -190,11 +268,11 @@
   function backToMenu(){ newRun(true); G.mode='menu'; show('ovMenu'); updateMenuChips(); syncPause(); duckMusic(); }
   function pauseBtnAction(){ ensureAudio(); if(G.mode==='playing') pauseGame(); else if(G.mode==='paused') resumeGame(); else if(G.mode==='menu'||G.mode==='over') startGame(); }
 
-  function resize(){ const r=boardWrap.getBoundingClientRect(); if(r.width<10) return; W=r.width; H=r.height; dpr=Math.min(2,window.devicePixelRatio||1); cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); c.setTransform(dpr,0,0,dpr,0,0); cell=W/COLS; buildThemeAssets(); }
+  function resize(){ const r=boardWrap.getBoundingClientRect(); if(r.width<10) return; W=r.width; H=r.height; dpr=Math.min(2,window.devicePixelRatio||1); cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); c.setTransform(dpr,0,0,dpr,0,0); cell=W/COLS; buildThemeAssets(); if(use3D && r3 && cam3){ r3.setSize(W,H,false); cam3.aspect = W/H || 1; cam3.updateProjectionMatrix(); } }
   function buildThemeAssets(){ if(!W) return; const t=theme(); bgGrad=c.createLinearGradient(0,0,W*0.4,H); const stops=t.bg; stops.forEach((col,i)=>bgGrad.addColorStop(stops.length===1?0:i/(stops.length-1),col)); nebulaCv=null; if(t.nebula){ nebulaCv=document.createElement('canvas'); nebulaCv.width=W+48; nebulaCv.height=H+28; const n=nebulaCv.getContext('2d'); [[0.25,0.3,'#ff2ea6'],[0.75,0.6,'#3a86ff'],[0.55,0.15,'#b26bff']].forEach(([bx,by,col])=>{ const g=n.createRadialGradient(bx*(W+48),by*(H+28),0,bx*(W+48),by*(H+28),W*0.38); g.addColorStop(0,col+'2e'); g.addColorStop(1,col+'00'); n.fillStyle=g; n.fillRect(0,0,W+48,H+28); }); } initAmbient(); }
   function initAmbient(){ const t=theme(); G.ambient=[]; const n={dust:34,sand:30,bubbles:26,stars:60,none:0}[t.ambient]||0; for(let i=0;i<n;i++) G.ambient.push({x:Math.random(),y:Math.random(),s:rand(0.7,2.6),ph:rand(0,TAU),tw:rand(0.001,0.004),vx:rand(-0.008,0.008),vy:rand(-0.008,0.008),sp:rand(0.02,0.07)}); }
   function drawAmbient(dt,now){ const t=theme(); if(t.ambient==='none') return; const ds=dt/1000; c.save(); for(const p of G.ambient){ if(t.ambient==='dust'){p.x+=p.vx*ds;p.y+=p.vy*ds;} else if(t.ambient==='sand'){p.x-=p.sp*ds*2;p.y+=Math.sin(now*0.001+p.ph)*0.0004;} else if(t.ambient==='bubbles'){p.y-=p.sp*ds;p.x+=Math.sin(now*0.0015+p.ph)*0.0006;} if(p.x<0)p.x+=1;if(p.x>1)p.x-=1;if(p.y<0)p.y+=1;if(p.y>1)p.y-=1; const X=p.x*W,Y=p.y*H; if(t.ambient==='stars'){ c.globalAlpha=0.2+0.8*Math.abs(Math.sin(now*p.tw+p.ph)); c.fillStyle=t.ambCol; c.fillRect(X,Y,p.s,p.s);} else if(t.ambient==='bubbles'){ c.globalAlpha=0.35; c.strokeStyle=t.ambCol; c.lineWidth=1; c.beginPath(); c.arc(X,Y,p.s*1.6,0,TAU); c.stroke(); } else if(t.ambient==='sand'){ c.globalAlpha=0.4; c.strokeStyle=t.ambCol; c.lineWidth=1; c.beginPath(); c.moveTo(X,Y); c.lineTo(X+4+p.s*2,Y); c.stroke(); } else { c.globalAlpha=0.25+0.5*Math.abs(Math.sin(now*p.tw+p.ph)); c.fillStyle=t.ambCol; c.beginPath(); c.arc(X,Y,p.s,0,TAU); c.fill(); } } c.restore(); }
-  function drawGridWalls(){ const t=theme(); if(settings.grid){ c.save(); c.strokeStyle=t.grid; c.lineWidth=1; c.beginPath(); for(let i=1;i<COLS;i++){c.moveTo(i*cell,0);c.lineTo(i*cell,H);} for(let i=1;i<ROWS;i++){c.moveTo(0,i*cell);c.lineTo(W,i*cell);} c.stroke(); c.restore(); } c.save(); if(settings.walls){ c.strokeStyle=t.wall; c.lineWidth=3; c.shadowColor=t.wall; c.shadowBlur=t.lcd?0:14; c.globalAlpha=0.9; rr(c,2,2,W-4,H-4,10); c.stroke(); } else { c.strokeStyle=t.wall; c.lineWidth=2; c.globalAlpha=0.45; c.setLineDash([5,9]); rr(c,2,2,W-4,H-4,10); c.stroke(); c.setLineDash([]);} c.restore(); }
+  function drawGridWalls(){ const t=theme(); if(settings.grid){ c.save(); c.strokeStyle=t.grid; c.lineWidth=1; c.beginPath(); for(let i=1;i<COLS;i++){c.moveTo(i*cell,0);c.lineTo(i*cell,H);} for(let i=1;i<ROWS;i++){c.moveTo(0,i*cell);c.lineTo(W,i*cell);} c.stroke(); c.restore(); } c.save(); c.strokeStyle=t.wall; c.lineWidth=2; c.globalAlpha=0.45; c.setLineDash([5,9]); rr(c,2,2,W-4,H-4,10); c.stroke(); c.setLineDash([]); c.restore(); }
   function drawObstacles(){ const t=theme(); for(const o of G.obstacles){ const x=o.x*cell,y=o.y*cell; c.save(); if(t.lcd){ c.fillStyle='#2f3f14'; c.fillRect(x+1.5,y+1.5,cell-3,cell-3);} else { c.globalAlpha=0.18; c.fillStyle=t.wall; rr(c,x+2,y+2,cell-4,cell-4,5); c.fill(); c.globalAlpha=0.9; c.strokeStyle=t.wall; c.lineWidth=2; rr(c,x+2,y+2,cell-4,cell-4,5); c.stroke(); c.globalAlpha=0.5; c.beginPath(); c.moveTo(x+5,y+5); c.lineTo(x+cell-5,y+cell-5); c.moveTo(x+cell-5,y+5); c.lineTo(x+5,y+cell-5); c.stroke(); } c.restore(); } }
   function drawEmoji(ch,x,y,size){ c.font=`${Math.round(size)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; c.textAlign='center'; c.textBaseline='middle'; c.fillText(ch,x,y+size*0.04); }
   function drawFood(now){ if(!G.food) return; const t=theme(), x=(G.food.x+.5)*cell, y=(G.food.y+.5)*cell; if(t.lcd){ const s=cell*0.62; c.fillStyle='#2f3f14'; c.fillRect(x-s/2,y-s/2+cell*0.05,s,s*0.85); c.fillRect(x-cell*0.05,y-s/2-cell*0.1,cell*0.1,cell*0.16); return; } const pulse=1+0.07*Math.sin(now/240), bob=Math.sin(now/280)*cell*0.05; c.save(); const g=c.createRadialGradient(x,y+bob,0,x,y+bob,cell*0.95); g.addColorStop(0,t.foodGlow+'80'); g.addColorStop(1,t.foodGlow+'00'); c.fillStyle=g; c.beginPath(); c.arc(x,y+bob,cell*0.95,0,TAU); c.fill(); drawEmoji('🍎',x,y+bob,cell*0.7*pulse); c.restore(); }
@@ -208,7 +286,9 @@
     c.restore(); }
   function drawFx(now){ const t=theme(); c.save(); for(const rg of G.rings){ const p=clamp((now-rg.born)/rg.life,0,1); c.globalAlpha=(1-p)*0.8; c.strokeStyle=rg.col; c.lineWidth=3; c.beginPath(); c.arc(rg.x,rg.y,p*cell*4+cell*0.4,0,TAU); c.stroke(); } c.globalAlpha=1; if(!t.lcd) c.globalCompositeOperation='lighter'; for(const p of G.particles){ c.globalAlpha=clamp(p.life/p.max,0,1); c.fillStyle=p.col; c.beginPath(); c.arc(p.x,p.y,p.s,0,TAU); c.fill(); } c.globalCompositeOperation='source-over'; c.globalAlpha=1; for(const f of G.floaters){ const p=clamp((now-f.born)/f.life,0,1); c.globalAlpha=1-p; c.fillStyle=f.col; c.font=`800 ${Math.round(cell*0.5)}px Cairo,sans-serif`; c.textAlign='center'; c.textBaseline='middle'; c.fillText(f.text,f.x,f.y-p*cell*0.9); } c.restore(); }
   function updateFx(dt,now){ let w=0; for(const p of G.particles){ p.life-=dt; if(p.life<=0) continue; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=0.995; p.vy*=0.995; p.vy+=0.00012*dt; G.particles[w++]=p; } G.particles.length=w; G.floaters=G.floaters.filter(f=>now-f.born<f.life); G.rings=G.rings.filter(r=>now-r.born<r.life); if(G.mode==='playing'||G.mode==='menu'){ if(G.bonus && G.gt-G.bonus.born>G.bonus.life){ G.bonus=null; G.nextBonusAt=G.gt+rand(9000,16000); } if(!G.bonus && G.gt>=G.nextBonusAt){ spawnBonus(); if(!G.bonus) G.nextBonusAt=G.gt+5000; } } }
-  function render(now,dt){ if(!W) return; c.fillStyle=bgGrad||'#0b0620'; c.fillRect(0,0,W,H); if(nebulaCv){ c.save(); c.drawImage(nebulaCv,-24+Math.sin(now*0.00008)*22,-14+Math.cos(now*0.0001)*12); c.restore(); } drawAmbient(dt,now); drawGridWalls(); drawObstacles(); drawFood(now); drawBonus(now); const t=(G.mode==='playing'||G.mode==='menu'||G.mode==='paused'||G.mode==='countdown')?clamp(G.acc/G.tick,0,1):1; drawSnake(now,t); drawFx(now); if(G.mode==='dying'){ const p=clamp((now-G.deathAt)/750,0,1); c.save(); c.globalAlpha=0.32*(1-p)*(0.5+0.5*Math.sin(now/40)); c.fillStyle=theme().lcd?'#2f3f14':'#ff3b5c'; c.fillRect(0,0,W,H); c.restore(); } }
+  function render(now,dt){ if(!W) return;
+    if(use3D && r3){ render3D(now,dt); return; }
+    c.fillStyle=bgGrad||'#0b0620'; c.fillRect(0,0,W,H); if(nebulaCv){ c.save(); c.drawImage(nebulaCv,-24+Math.sin(now*0.00008)*22,-14+Math.cos(now*0.0001)*12); c.restore(); } drawAmbient(dt,now); drawGridWalls(); drawFood(now); drawBonus(now); const t=(G.mode==='playing'||G.mode==='menu'||G.mode==='paused'||G.mode==='countdown')?clamp(G.acc/G.tick,0,1):1; drawSnake(now,t); drawFx(now); if(G.mode==='dying'){ const p=clamp((now-G.deathAt)/750,0,1); c.save(); c.globalAlpha=0.32*(1-p)*(0.5+0.5*Math.sin(now/40)); c.fillStyle=theme().lcd?'#2f3f14':'#ff3b5c'; c.fillRect(0,0,W,H); c.restore(); } }
 
   let last=0;
   function loop(now){ requestAnimationFrame(loop); const dt=Math.min(50, now-(last||now)); last=now; if(G.mode==='countdown'){ const el=now-G.countStart, stepDur=G.fastCount?450:600; const idx=Math.floor(el/stepDur); if(idx!==G.countStep){ G.countStep=idx; const num=$('countNum'); if(idx<3){ num.textContent=3-idx; sCount(false);} else if(idx===3){ num.textContent='انطلق!'; sCount(true);} else { $('ovCount').classList.add('hidden'); G.mode='playing'; G.acc=0; syncPause(); duckMusic(); } } } if(G.mode==='playing'||G.mode==='menu'){ G.gt+=dt; G.acc+=dt; let n=0; while(G.acc>=G.tick && n<4){ G.acc-=G.tick; step(now); n++; if(G.mode!=='playing'&&G.mode!=='menu') break; } if(n===4) G.acc=0; } if(G.mode==='dying' && now-G.deathAt>750) finishOver(false); updateFx(dt,now); render(now,dt); }
@@ -219,7 +299,7 @@
   function updateCreatureTips(){ $('creatureTips').innerHTML = CREATURES.map(c=>`<li>${c.emoji} <b>${c.name}</b> — ${c.ability}</li>`).join(''); }
 
   function applyCreature(id,silent){ settings.creature=id; save(); document.querySelectorAll('.creature-card').forEach(el=>el.classList.toggle('sel', el.dataset.id===id)); updateMenuChips(); if(!silent) sClick(); }
-  function applyTheme(id,silent){ settings.theme=id; save(); const t=theme(), root=document.documentElement; root.style.setProperty('--acc1',t.ui[0]); root.style.setProperty('--acc2',t.ui[1]); root.style.setProperty('--arena-css',t.css); boardWrap.style.background=t.css; $('scanlines').style.opacity=t.scan?0.28:0; document.querySelectorAll('.theme-card').forEach(el=>el.classList.toggle('sel', el.dataset.id===id)); buildThemeAssets(); updateMenuChips(); if(!silent) sClick(); }
+  function applyTheme(id,silent){ settings.theme=id; save(); const t=theme(), root=document.documentElement; root.style.setProperty('--acc1',t.ui[0]); root.style.setProperty('--acc2',t.ui[1]); root.style.setProperty('--arena-css',t.css); boardWrap.style.background=t.css; $('scanlines').style.opacity=t.scan?0.28:0; document.querySelectorAll('.theme-card').forEach(el=>el.classList.toggle('sel', el.dataset.id===id)); buildThemeAssets(); sync3DTheme(); updateMenuChips(); if(!silent) sClick(); }
   function applyDiff(id,silent){ settings.diff=id; save(); document.querySelectorAll('#diffRow .chip').forEach(el=>el.classList.toggle('sel', el.dataset.id===id)); if(!G.demo) G.tick=calcTick(); updateMenuChips(); if(!silent) sClick(); }
   function syncToggle(id,val){ const el=$(id); if(el) el.setAttribute('aria-checked', String(val)); }
 
@@ -227,8 +307,10 @@
     const cg=$('creatureGrid'); cg.innerHTML=''; CREATURES.forEach(cr=>{ const b=document.createElement('button'); b.className='creature-card'; b.type='button'; b.dataset.id=cr.id; const grad=`linear-gradient(90deg,${cr.colors.join(',')})`; b.innerHTML=`<span class="creature-top"><span class="em">${cr.emoji}</span><span class="creature-name">${cr.name}</span></span><div class="creature-trait">${cr.trait}</div><span class="skin-bar" style="background:${grad}"></span>`; b.addEventListener('click',()=>{ ensureAudio(); applyCreature(cr.id); b.blur(); }); cg.appendChild(b); });
     const tg=$('themeGrid'); tg.innerHTML=''; THEMES.forEach(t=>{ const b=document.createElement('button'); b.className='theme-card'; b.type='button'; b.dataset.id=t.id; b.innerHTML=`<span class="theme-prev" style="display:block;background:${t.css}"></span><span class="theme-name">${t.emoji} ${t.name}</span>`; b.addEventListener('click',()=>{ ensureAudio(); applyTheme(t.id); b.blur(); }); tg.appendChild(b); });
     const dr=$('diffRow'); dr.innerHTML=''; DIFFS.forEach(d=>{ const b=document.createElement('button'); b.className='chip'; b.type='button'; b.dataset.id=d.id; b.textContent=`${d.emoji} ${d.name}`; b.addEventListener('click',()=>{ ensureAudio(); applyDiff(d.id); b.blur(); }); dr.appendChild(b); });
-    const toggles=[['tgWalls','walls'],['tgObs','obs'],['tgGrid','grid'],['tgNature','nature'],['tgShake','shake']];
-    toggles.forEach(([id,key])=>{ const el=$(id); if(!el) return; syncToggle(id, settings[key]); el.addEventListener('click',()=>{ ensureAudio(); settings[key]=!settings[key]; syncToggle(id, settings[key]); save(); sClick(); if(key==='obs' && !G.demo){ if(settings.obs && !stage().obs) spawnObstacles(4); else if(!settings.obs && !stage().obs) G.obstacles=[]; } if(key==='nature'){ duckMusic(); } el.blur(); }); });
+    settings.walls = false; settings.obs = false;
+    const toggles=[['tgGrid','grid'],['tgNature','nature'],['tgShake','shake']];
+    toggles.forEach(([id,key])=>{ const el=$(id); if(!el) return; syncToggle(id, settings[key]); el.addEventListener('click',()=>{ ensureAudio(); settings[key]=!settings[key]; syncToggle(id, settings[key]); save(); sClick(); if(key==='nature'){ duckMusic(); } el.blur(); }); });
+    ['tgWalls','tgObs'].forEach(id=>{ const el=$(id); if(!el) return; syncToggle(id,false); el.setAttribute('aria-disabled','true'); el.classList.add('disabled'); el.addEventListener('click',(e)=>{ e.preventDefault(); settings.walls=false; settings.obs=false; syncToggle(id,false); toast('تم إلغاء الحواجز نهائيًا — التفاف حر'); sClick(); }); });
     updateCreatureTips();
   }
 
@@ -266,5 +348,5 @@
     if('ResizeObserver' in window) new ResizeObserver(()=>resize()).observe(boardWrap); window.addEventListener('resize',resize);
   }
 
-  load(); buildUI(); syncSound(); resize(); applyCreature(settings.creature,true); applyTheme(settings.theme,true); applyDiff(settings.diff,true); $('footerProfile').textContent = profile.name; updateStatsUI(); updateStageUI(); newRun(true); updateMenuChips(); syncPause(); bindEvents(); show('ovMenu'); requestAnimationFrame(loop);
+  load(); buildUI(); syncSound(); init3D(); resize(); applyCreature(settings.creature,true); applyTheme(settings.theme,true); applyDiff(settings.diff,true); sync3DTheme(); $('footerProfile').textContent = profile.name; updateStatsUI(); updateStageUI(); newRun(true); updateMenuChips(); syncPause(); bindEvents(); show('ovMenu'); requestAnimationFrame(loop);
 })();

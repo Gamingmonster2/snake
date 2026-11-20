@@ -135,3 +135,4 @@ footer a:hover,.brand-platform:hover,.platform-info a:hover{text-decoration:unde
 @media (pointer:coarse),(max-width:720px){.dpad{display:grid}.hint-keys{display:none}}
 @media (max-width:480px){.topbar{padding:8px 12px}.brand p{display:none}.brand h1{font-size:16px}.layout{padding:14px 12px 6px;gap:14px}.device{padding:10px;border-radius:20px}.hud-item b{font-size:16px}.hud-ico{font-size:14px}.ov-card{padding:16px 16px}}
 @media (prefers-reduced-motion:reduce){.blob,.brand-emoji,.menu-snake{animation:none}.device.shake{animation:none}}
+.switch.disabled,.switch[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
