@@ -22,7 +22,7 @@
 
   const COLS = 21, ROWS = 21;
   const CREATURES = [
-    { id: 'snake',   name: 'ثعبان النيون',  emoji: '🐍', colors: ['#22e0ff', '#7c5cff', '#ff2ea6'], glow: '#22e0ff', speed: 1.00, score: 1.0, grow: 1, trait: 'متوازن وكلاسيكي', ability: 'لا قدرة خاصة — تحكم مستقر' },
+    { id: 'snake',   name: 'ثعبان النيون',  emoji: '🐍', colors: ['#0b5a2a', '#1f8a3b', '#57c84d'], glow: '#57c84d', speed: 1.00, score: 1.0, grow: 1, trait: 'متوازن وكلاسيكي', ability: 'لا قدرة خاصة — تحكم مستقر' },
     { id: 'lizard',  name: 'سحلية سريعة',   emoji: '🦎', colors: ['#3dff8e', '#a8ff3d', '#22e0ff'], glow: '#3dff8e', speed: 0.88, score: 1.1, grow: 1, trait: 'أسرع +10% نقاط', ability: 'رشاقة عالية وحركة أخف' },
     { id: 'turtle',  name: 'سلحفاة الحكمة', emoji: '🐢', colors: ['#7fd8ff', '#3dff8e', '#2fa36b'], glow: '#7fd8ff', speed: 1.12, score: 1.2, grow: 1, trait: 'أبطأ +20% نقاط', ability: 'درع: تتجاهل أول اصطدام بجسمك مرة كل جولة' },
     { id: 'penguin', name: 'بطريق القطب',   emoji: '🐧', colors: ['#e8fbff', '#7fd8ff', '#ffc233'], glow: '#7fd8ff', speed: 0.98, score: 1.15, grow: 1, trait: 'مكافآت أعلى', ability: 'المكافآت (⭐/💎) تمنح وقتًا أطول وقيمة أكبر' },
@@ -183,9 +183,10 @@
     for(let i=0;i<n;i++){
       const p=slidePos(i,t); const pos=cellTo3D(p.x,p.y);
       const m=snakeMeshes[i]; m.position.set(pos.x, i===0?0.42:0.34, pos.z);
-      const col=segColor(i,n,now); if(m.material){ m.material.color.set(col); m.material.emissive.set(col); m.material.emissiveIntensity = i===0?0.55:0.28; }
-      const sc = i===0?1.05:Math.max(0.72, 0.95 - i*0.01);
-      m.scale.set(sc, i===0?1.0:0.85, sc);
+      const col=segColor(i,n,now); if(m.material){ m.material.color.set(col); m.material.emissive.set(col); m.material.emissiveIntensity = i===0?0.6:0.22; }
+      const sc = i===0?1.08:Math.max(0.72, 0.95 - i*0.01);
+      if(i===0){ m.scale.set(sc*1.05, 0.75, sc*1.25); m.rotation.y = Math.atan2(G.dir.x, G.dir.y); }
+      else { m.scale.set(sc, 0.82, sc); m.rotation.y = 0; }
     }
     if(G.food){
       if(!foodMesh){ const geo=new THREE.SphereGeometry(0.32,18,14); const mat=new THREE.MeshStandardMaterial({color:0xff4d6d, emissive:0xff2ea6, emissiveIntensity:0.5, metalness:0.2, roughness:0.3}); foodMesh=new THREE.Mesh(geo,mat); sc3.add(foodMesh); }
