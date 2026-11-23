@@ -28,6 +28,7 @@
   <div class="top-actions">
     <button id="btnAccount" class="icon-btn" aria-label="الحساب" title="الحساب">👤</button>
     <button id="btnSound" class="icon-btn" aria-label="الصوت" title="الصوت (M)">🔊</button>
+    <button id="btnSettings" class="icon-btn" aria-label="الإعدادات" title="الإعدادات">⚙️</button>
     <button id="btnFull" class="icon-btn" aria-label="ملء الشاشة" title="ملء الشاشة">⛶</button>
   </div>
 </header>
@@ -76,7 +77,9 @@
       <p class="hint-keys">⌨️ الأسهم/WASD • مسافة إيقاف • R إعادة • M صوت • اسحب على الساحة باللمس</p>
     </div>
   </section>
-  <aside class="panel">
+  <div class="drawer-backdrop hidden" id="drawerBackdrop"></div>
+  <aside class="panel drawer" id="settingsDrawer" aria-hidden="true">
+    <div class="drawer-head"><h2>⚙️ الإعدادات والخيارات</h2><button id="btnCloseDrawer" class="icon-btn sm" aria-label="إغلاق">✕</button></div>
     <section class="card glass"><h2>🦎 اختر الحيوان</h2><p class="muted small">لكل حيوان أسلوب وسرعة وقدرة خاصة</p><div class="creature-grid" id="creatureGrid"></div></section>
     <section class="card glass"><h2>🗺️ المراحل والمستويات</h2><div class="level-box"><div class="level-meta"><b id="stageName">—</b><span id="stageDesc" class="muted small"></span></div><div class="progress"><i id="stageProg"></i></div><div class="muted small" id="stageTarget"></div></div></section>
     <section class="card glass"><h2>🎨 ساحة اللعب</h2><div class="theme-grid" id="themeGrid"></div></section>

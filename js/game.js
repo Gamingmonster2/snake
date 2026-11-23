@@ -324,8 +324,10 @@
   function openAccount(){ $('profileName').value = profile.name || ''; $('profileHint').textContent = `اللاعب: ${profile.name} • مراحل مفتوحة: ${profile.unlockedStage}/${STAGES.length} • (تسجيل الدخول السحابي سيُضاف لاحقًا)`; show('ovAccount'); }
   function closeAccount(){ if(G.mode==='menu') show('ovMenu'); else hideAll(); }
 
+  function openDrawer(){ const dr=$('settingsDrawer'), bd=$('drawerBackdrop'); if(dr){ dr.classList.add('open'); dr.setAttribute('aria-hidden','false'); } if(bd) bd.classList.remove('hidden'); }
+  function closeDrawer(){ const dr=$('settingsDrawer'), bd=$('drawerBackdrop'); if(dr){ dr.classList.remove('open'); dr.setAttribute('aria-hidden','true'); } if(bd) bd.classList.add('hidden'); }
   function bindEvents(){
-    document.addEventListener('keydown',e=>{ if(e.ctrlKey||e.metaKey||e.altKey) return; const code=e.code; if(code==='Space'){ if(e.target && e.target.closest && e.target.closest('button,input')) return; e.preventDefault(); if(e.repeat) return; pauseBtnAction(); return; } if(code==='KeyM'){ if(!e.repeat) toggleSound(); return; } if(code==='KeyR'){ if(!e.repeat){ e.preventDefault(); startGame(); } return; } const d=DIRS[code]; if(d){ e.preventDefault(); dirInput(d); } });
+    document.addEventListener('keydown',e=>{ if(e.ctrlKey||e.metaKey||e.altKey) return; const code=e.code; if(code==='Escape'){ closeDrawer(); return; } if(code==='Space'){ if(e.target && e.target.closest && e.target.closest('button,input')) return; e.preventDefault(); if(e.repeat) return; pauseBtnAction(); return; } if(code==='KeyM'){ if(!e.repeat) toggleSound(); return; } if(code==='KeyR'){ if(!e.repeat){ e.preventDefault(); startGame(); } return; } const d=DIRS[code]; if(d){ e.preventDefault(); dirInput(d); } });
     document.addEventListener('pointerdown',()=>ensureAudio(),{once:true});
     $('btnStart').addEventListener('click',startGame); $('btnAgain').addEventListener('click',startGame); $('btnResume').addEventListener('click',resumeGame); $('btnRestartP').addEventListener('click',startGame); $('btnMenu').addEventListener('click',()=>{ ensureAudio(); sClick(); backToMenu(); });
     $('btnPause').addEventListener('click',e=>{ pauseBtnAction(); e.currentTarget.blur(); }); $('btnRestart').addEventListener('click',e=>{ startGame(); e.currentTarget.blur(); }); $('btnSound').addEventListener('click',e=>{ toggleSound(); e.currentTarget.blur(); });
@@ -335,6 +337,9 @@
     $('btnLoginSoon').addEventListener('click',()=>{ toast('🔐 تسجيل الدخول السحابي سيُضاف عند الربط بالموقع'); $('profileHint').textContent='قريبًا: تسجيل الدخول، مزامنة النقاط، ولوحة صدارة عالمية عبر موقعك.'; sClick(); });
 
     const full=$('btnFull'); if(!document.documentElement.requestFullscreen) full.hidden=true; full.addEventListener('click',e=>{ ensureAudio(); sClick(); try{ if(!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{}); else document.exitFullscreen().catch(()=>{});}catch(err){} e.currentTarget.blur(); });
+    $('btnSettings')?.addEventListener('click',e=>{ ensureAudio(); sClick(); openDrawer(); e.currentTarget.blur(); });
+    $('btnCloseDrawer')?.addEventListener('click',e=>{ sClick(); closeDrawer(); e.currentTarget.blur(); });
+    $('drawerBackdrop')?.addEventListener('click',()=>{ closeDrawer(); });
     [['dpUp',{x:0,y:-1}],['dpDown',{x:0,y:1}],['dpLeft',{x:-1,y:0}],['dpRight',{x:1,y:0}]].forEach(([id,d])=>$(id).addEventListener('pointerdown',e=>{ e.preventDefault(); dirInput(d); }));
     $('dpMid').addEventListener('pointerdown',e=>{ e.preventDefault(); pauseBtnAction(); });
 
