@@ -1,9 +1,10 @@
-﻿const CACHE = 'neon-snake-v2';
+﻿const CACHE = 'neon-snake-v3';
 const ASSETS = [
   './',
   './index.html',
   './css/style.css',
   './js/game.js',
+  './js/three.min.js',
   './manifest.webmanifest',
   './icons/icon.svg'
 ];
