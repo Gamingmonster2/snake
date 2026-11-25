@@ -40,7 +40,7 @@ button{font-family:inherit;cursor:pointer;touch-action:manipulation;color:inheri
 .b3{width:34vmax;height:34vmax;top:32%;left:34%;background:radial-gradient(circle,#7c5cff,transparent 60%);opacity:.22;animation:drift3 22s ease-in-out infinite alternate}
 @keyframes drift1{to{transform:translate(-9vmax,7vmax) scale(1.15)}}@keyframes drift2{to{transform:translate(8vmax,-6vmax) scale(1.1)}}@keyframes drift3{to{transform:translate(-6vmax,-5vmax) scale(.85)}}
 .grain{position:fixed;inset:0;z-index:60;pointer-events:none;opacity:.055;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
-.topbar{position:sticky;top:0;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 22px;background:rgba(10,6,26,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--stroke)}
+.topbar{position:fixed;top:0;left:0;right:0;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;background:rgba(10,6,26,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid rgba(255,255,255,.06)}
 .brand{display:flex;align-items:center;gap:12px}
 .brand-emoji{font-size:30px;filter:drop-shadow(0 0 12px var(--acc1));animation:bob 3.2s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-4px) rotate(-6deg)}}
@@ -51,9 +51,9 @@ button{font-family:inherit;cursor:pointer;touch-action:manipulation;color:inheri
 .icon-btn:hover{border-color:var(--acc1);box-shadow:0 0 16px -4px var(--acc1);transform:translateY(-1px)}
 .icon-btn:active{transform:scale(.92)}
 .icon-btn.sm{width:38px;height:38px;font-size:16px;border-radius:11px}
-.layout{display:grid;grid-template-columns:1fr;gap:12px;max-width:100%;margin:0 auto;padding:10px 12px 8px;align-items:start}
+.layout{display:block;max-width:100%;margin:0;padding:56px 8px 8px;min-height:100dvh}
 .glass{background:linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.02));border:1px solid var(--stroke);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 18px 50px -22px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.08)}
-.device{border-radius:20px;padding:12px;max-width:none;margin-inline:auto;width:100%;user-select:none;-webkit-user-select:none}
+.device{border-radius:0;padding:0;max-width:none;margin-inline:auto;width:100%;min-height:calc(100dvh - 64px);background:transparent;border:none;box-shadow:none;backdrop-filter:none;user-select:none;-webkit-user-select:none}
 .device.shake{animation:shake .5s cubic-bezier(.36,.07,.19,.97)}
 @keyframes shake{10%,90%{transform:translate(-2px,1px)}20%,80%{transform:translate(5px,-3px) rotate(.3deg)}30%,50%,70%{transform:translate(-7px,3px) rotate(-.4deg)}40%,60%{transform:translate(6px,-2px) rotate(.3deg)}}
 .hud{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:stretch}
@@ -66,7 +66,7 @@ button{font-family:inherit;cursor:pointer;touch-action:manipulation;color:inheri
 .hud-item.best.record b{animation:recPulse 1s ease-in-out infinite}
 @keyframes recPulse{50%{text-shadow:0 0 18px var(--gold);transform:scale(1.1)}}
 .hud-btns{margin-inline-start:auto;display:flex;gap:8px;align-items:center}
-.board-wrap{position:relative;width:min(100%, calc(100dvh - 210px));aspect-ratio:1/1;margin-inline:auto;border-radius:16px;overflow:hidden;border:1px solid var(--stroke);background:var(--arena-css);touch-action:none}
+.board-wrap{position:relative;width:min(100vw - 16px, calc(100dvh - 130px));height:min(100vw - 16px, calc(100dvh - 130px));max-width:100%;aspect-ratio:1/1;margin-inline:auto;border-radius:14px;overflow:hidden;border:1px solid var(--stroke);background:var(--arena-css);touch-action:none}
 #game{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:0}
 .vignette{position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(circle,transparent 58%,rgba(0,0,0,.32))}
 .scanlines{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .4s;mix-blend-mode:multiply;background:repeating-linear-gradient(0deg,rgba(20,32,8,.5) 0 1px,transparent 1px 4px)}
@@ -163,6 +163,13 @@ footer a:hover,.brand-platform:hover,.platform-info a:hover{text-decoration:unde
 .drawer .card{margin:0}
 @media (max-width:720px){.board-wrap{width:min(100%, calc(100dvh - 230px))}.device{padding:8px;border-radius:16px}}
 @media (min-width:1100px){.board-wrap{width:min(100%, calc(100dvh - 190px))}}
+
+/* Fullscreen clean */
+footer{display:none}
+.hint-keys{display:none!important}
+.hud{margin:0 0 8px}
+.dpad{margin-top:8px}
+@media (pointer:coarse),(max-width:720px){.board-wrap{width:min(100vw - 12px, calc(100dvh - 240px));height:min(100vw - 12px, calc(100dvh - 240px))}}
 
 </style>
 </head>
@@ -384,7 +391,7 @@ footer a:hover,.brand-platform:hover,.platform-info a:hover{text-decoration:unde
   let W=0,H=0,cell=20,dpr=1,bgGrad=null,nebulaCv=null;
   // ===== 3D (Three.js) =====
   let use3D=false, r3=null, sc3=null, cam3=null, amb3=null, dir3=null, arena3=null, grid3=null;
-  let snakeMeshes=[], foodMesh=null, bonusMesh=null, floorMesh=null;
+  let snakeMeshes=[], foodMesh=null, bonusMesh=null, floorMesh=null, headEyes=[];
   const v3 = (x,y,z)=> new THREE.Vector3(x,y,z);
   function cellTo3D(x,y){ const s=1; return { x: (x - COLS/2 + 0.5)*s, z: (y - ROWS/2 + 0.5)*s }; }
   function disposeMesh(m){ if(!m) return; if(m.geometry) m.geometry.dispose(); if(m.material){ if(Array.isArray(m.material)) m.material.forEach(x=>x.dispose()); else m.material.dispose(); } if(m.parent) m.parent.remove(m); }
@@ -439,10 +446,20 @@ footer a:hover,.brand-platform:hover,.platform-info a:hover{text-decoration:unde
     for(let i=0;i<n;i++){
       const p=slidePos(i,t); const pos=cellTo3D(p.x,p.y);
       const m=snakeMeshes[i]; m.position.set(pos.x, i===0?0.42:0.34, pos.z);
-      const col=segColor(i,n,now); if(m.material){ m.material.color.set(col); m.material.emissive.set(col); m.material.emissiveIntensity = i===0?0.6:0.22; }
+      const col=segColor(i,n,now); if(m.material){ m.material.color.set(col); m.material.emissive.set(col); m.material.emissiveIntensity = i===0?0.75:0.22; }
       const sc = i===0?1.08:Math.max(0.72, 0.95 - i*0.01);
-      if(i===0){ m.scale.set(sc*1.05, 0.75, sc*1.25); m.rotation.y = Math.atan2(G.dir.x, G.dir.y); }
+      if(i===0){ m.scale.set(sc*1.15, 0.72, sc*1.35); m.rotation.y = Math.atan2(G.dir.x, G.dir.y); }
       else { m.scale.set(sc, 0.82, sc); m.rotation.y = 0; }
+    }
+    // head eyes/lights
+    if(n>0){
+      if(headEyes.length===0){
+        for(let k=0;k<2;k++){ const eg=new THREE.SphereGeometry(0.08,10,10); const em=new THREE.MeshStandardMaterial({color:0xff3333, emissive:0xff4444, emissiveIntensity:2.2}); const eye=new THREE.Mesh(eg,em); sc3.add(eye); headEyes.push(eye); }
+      }
+      const hp = cellTo3D(slidePos(0,t).x, slidePos(0,t).y);
+      const ang = Math.atan2(G.dir.x, G.dir.y);
+      const fx = Math.sin(ang), fz = Math.cos(ang); const rx = Math.cos(ang), rz = -Math.sin(ang);
+      headEyes.forEach((eye,idx)=>{ const side = idx===0?-1:1; eye.position.set(hp.x + fx*0.55 + rx*0.18*side, 0.52, hp.z + fz*0.55 + rz*0.18*side); eye.material.emissiveIntensity = 1.8 + Math.sin(now*0.008+idx)*0.6; });
     }
     if(G.food){
       if(!foodMesh){ const geo=new THREE.SphereGeometry(0.32,18,14); const mat=new THREE.MeshStandardMaterial({color:0xff4d6d, emissive:0xff2ea6, emissiveIntensity:0.5, metalness:0.2, roughness:0.3}); foodMesh=new THREE.Mesh(geo,mat); sc3.add(foodMesh); }

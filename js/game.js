@@ -128,7 +128,7 @@
   let W=0,H=0,cell=20,dpr=1,bgGrad=null,nebulaCv=null;
   // ===== 3D (Three.js) =====
   let use3D=false, r3=null, sc3=null, cam3=null, amb3=null, dir3=null, arena3=null, grid3=null;
-  let snakeMeshes=[], foodMesh=null, bonusMesh=null, floorMesh=null;
+  let snakeMeshes=[], foodMesh=null, bonusMesh=null, floorMesh=null, headEyes=[];
   const v3 = (x,y,z)=> new THREE.Vector3(x,y,z);
   function cellTo3D(x,y){ const s=1; return { x: (x - COLS/2 + 0.5)*s, z: (y - ROWS/2 + 0.5)*s }; }
   function disposeMesh(m){ if(!m) return; if(m.geometry) m.geometry.dispose(); if(m.material){ if(Array.isArray(m.material)) m.material.forEach(x=>x.dispose()); else m.material.dispose(); } if(m.parent) m.parent.remove(m); }
@@ -183,10 +183,20 @@
     for(let i=0;i<n;i++){
       const p=slidePos(i,t); const pos=cellTo3D(p.x,p.y);
       const m=snakeMeshes[i]; m.position.set(pos.x, i===0?0.42:0.34, pos.z);
-      const col=segColor(i,n,now); if(m.material){ m.material.color.set(col); m.material.emissive.set(col); m.material.emissiveIntensity = i===0?0.6:0.22; }
+      const col=segColor(i,n,now); if(m.material){ m.material.color.set(col); m.material.emissive.set(col); m.material.emissiveIntensity = i===0?0.75:0.22; }
       const sc = i===0?1.08:Math.max(0.72, 0.95 - i*0.01);
-      if(i===0){ m.scale.set(sc*1.05, 0.75, sc*1.25); m.rotation.y = Math.atan2(G.dir.x, G.dir.y); }
+      if(i===0){ m.scale.set(sc*1.15, 0.72, sc*1.35); m.rotation.y = Math.atan2(G.dir.x, G.dir.y); }
       else { m.scale.set(sc, 0.82, sc); m.rotation.y = 0; }
+    }
+    // head eyes/lights
+    if(n>0){
+      if(headEyes.length===0){
+        for(let k=0;k<2;k++){ const eg=new THREE.SphereGeometry(0.08,10,10); const em=new THREE.MeshStandardMaterial({color:0xff3333, emissive:0xff4444, emissiveIntensity:2.2}); const eye=new THREE.Mesh(eg,em); sc3.add(eye); headEyes.push(eye); }
+      }
+      const hp = cellTo3D(slidePos(0,t).x, slidePos(0,t).y);
+      const ang = Math.atan2(G.dir.x, G.dir.y);
+      const fx = Math.sin(ang), fz = Math.cos(ang); const rx = Math.cos(ang), rz = -Math.sin(ang);
+      headEyes.forEach((eye,idx)=>{ const side = idx===0?-1:1; eye.position.set(hp.x + fx*0.55 + rx*0.18*side, 0.52, hp.z + fz*0.55 + rz*0.18*side); eye.material.emissiveIntensity = 1.8 + Math.sin(now*0.008+idx)*0.6; });
     }
     if(G.food){
       if(!foodMesh){ const geo=new THREE.SphereGeometry(0.32,18,14); const mat=new THREE.MeshStandardMaterial({color:0xff4d6d, emissive:0xff2ea6, emissiveIntensity:0.5, metalness:0.2, roughness:0.3}); foodMesh=new THREE.Mesh(geo,mat); sc3.add(foodMesh); }
