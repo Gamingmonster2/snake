@@ -60,7 +60,7 @@
 
   const store = (() => { try { localStorage.setItem('__t', '1'); localStorage.removeItem('__t'); return localStorage; } catch (e) { const m = {}; return { getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; } })();
   const KEY = 'neonSnake.evo.v2';
-  let settings = { creature: 'snake', theme: 'neon', diff: 'classic', walls: false, obs: false, grid: true, shake: true, sound: true, nature: true };
+  let settings = { creature: 'snake', theme: 'neon', diff: 'classic', walls: false, obs: false, grid: true, shake: true, sound: true, nature: true, snakeSize: 'medium' };
   let stats = { best: 0, games: 0, food: 0, xp: 0, longest: 0 };
   let profile = { name: 'لاعب محلي', unlockedStage: 1 };
 
@@ -129,7 +129,9 @@
   // ===== 3D (Three.js) =====
   let use3D=false, r3=null, sc3=null, cam3=null, amb3=null, dir3=null, arena3=null, grid3=null;
   let snakeMeshes=[], foodMesh=null, bonusMesh=null, floorMesh=null, headEyes=[];
-  let snakeModel=null, snakeModelReady=false, snakeMixer=null;
+  let snakeModel=null, snakeModelReady=false, snakeMixer=null, snakeBaseScale=1;
+  const SNAKE_SIZES = { small: 1.6, medium: 2.6, large: 4.0 };
+  const snakeSizeMul = () => SNAKE_SIZES[settings.snakeSize] || SNAKE_SIZES.medium;
   const v3 = (x,y,z)=> new THREE.Vector3(x,y,z);
   function cellTo3D(x,y){ const s=1; return { x: (x - COLS/2 + 0.5)*s, z: (y - ROWS/2 + 0.5)*s }; }
   function disposeMesh(m){ if(!m) return; if(m.geometry) m.geometry.dispose(); if(m.material){ if(Array.isArray(m.material)) m.material.forEach(x=>x.dispose()); else m.material.dispose(); } if(m.parent) m.parent.remove(m); }
@@ -182,14 +184,17 @@
       const center=box.getCenter(new THREE.Vector3());
       const maxDim=Math.max(size.x,size.y,size.z)||1;
       const scale=0.95/maxDim;
+      snakeBaseScale=scale;
       model.scale.setScalar(scale);
       model.position.set(-center.x*scale, -center.y*scale + size.y*scale*0.5, -center.z*scale);
       group.visible=false; sc3.add(group);
       snakeModel=group;
       snakeMixer=new THREE.AnimationMixer(model);
       if(gltf.animations && gltf.animations.length){
-        const clip=gltf.animations.find(a=>/jump/i.test(a.name)) || gltf.animations[0];
-        snakeMixer.clipAction(clip).play();
+        const clip=gltf.animations.find(a=>/walk|idle|swim|run/i.test(a.name))
+          || gltf.animations.find(a=>!/attack|death|hit|jump/i.test(a.name))
+          || gltf.animations[0];
+        const action=snakeMixer.clipAction(clip); action.timeScale=0.6; action.play();
       }
       snakeModelReady=true;
     }, undefined, ()=>{});
@@ -224,7 +229,7 @@
       const ang = Math.atan2(G.dir.x, G.dir.y);
       const fx = Math.sin(ang), fz = Math.cos(ang); const rx = Math.cos(ang), rz = -Math.sin(ang);
       headEyes.forEach((eye,idx)=>{ const side = idx===0?-1:1; eye.visible = !useRealSnake; eye.position.set(hp.x + fx*0.55 + rx*0.18*side, 0.52, hp.z + fz*0.55 + rz*0.18*side); eye.material.emissiveIntensity = 1.8 + Math.sin(now*0.008+idx)*0.6; });
-      if(useRealSnake && snakeModel){ snakeModel.position.set(hp.x, 0.25, hp.z); snakeModel.rotation.y = ang + Math.PI/2; }
+      if(useRealSnake && snakeModel){ snakeModel.position.set(hp.x, 0.25, hp.z); snakeModel.rotation.y = ang + Math.PI/2; snakeModel.scale.setScalar(snakeSizeMul()); }
     }
     if(G.food){
       if(!foodMesh){ const geo=new THREE.SphereGeometry(0.32,18,14); const mat=new THREE.MeshStandardMaterial({color:0xff4d6d, emissive:0xff2ea6, emissiveIntensity:0.5, metalness:0.2, roughness:0.3}); foodMesh=new THREE.Mesh(geo,mat); sc3.add(foodMesh); }
@@ -340,12 +345,14 @@
   function applyCreature(id,silent){ settings.creature=id; save(); document.querySelectorAll('.creature-card').forEach(el=>el.classList.toggle('sel', el.dataset.id===id)); updateMenuChips(); if(!silent) sClick(); }
   function applyTheme(id,silent){ settings.theme=id; save(); const t=theme(), root=document.documentElement; root.style.setProperty('--acc1',t.ui[0]); root.style.setProperty('--acc2',t.ui[1]); root.style.setProperty('--arena-css',t.css); boardWrap.style.background=t.css; $('scanlines').style.opacity=t.scan?0.28:0; document.querySelectorAll('.theme-card').forEach(el=>el.classList.toggle('sel', el.dataset.id===id)); buildThemeAssets(); sync3DTheme(); updateMenuChips(); if(!silent) sClick(); }
   function applyDiff(id,silent){ settings.diff=id; save(); document.querySelectorAll('#diffRow .chip').forEach(el=>el.classList.toggle('sel', el.dataset.id===id)); if(!G.demo) G.tick=calcTick(); updateMenuChips(); if(!silent) sClick(); }
+  function applySnakeSize(id,silent){ if(!SNAKE_SIZES[id]) id='medium'; settings.snakeSize=id; save(); document.querySelectorAll('#snakeSizeRow .chip').forEach(el=>el.classList.toggle('sel', el.dataset.id===id)); if(!silent) sClick(); }
   function syncToggle(id,val){ const el=$(id); if(el) el.setAttribute('aria-checked', String(val)); }
 
   function buildUI(){
     const cg=$('creatureGrid'); cg.innerHTML=''; CREATURES.forEach(cr=>{ const b=document.createElement('button'); b.className='creature-card'; b.type='button'; b.dataset.id=cr.id; const grad=`linear-gradient(90deg,${cr.colors.join(',')})`; b.innerHTML=`<span class="creature-top"><span class="em">${cr.emoji}</span><span class="creature-name">${cr.name}</span></span><div class="creature-trait">${cr.trait}</div><span class="skin-bar" style="background:${grad}"></span>`; b.addEventListener('click',()=>{ ensureAudio(); applyCreature(cr.id); b.blur(); }); cg.appendChild(b); });
     const tg=$('themeGrid'); tg.innerHTML=''; THEMES.forEach(t=>{ const b=document.createElement('button'); b.className='theme-card'; b.type='button'; b.dataset.id=t.id; b.innerHTML=`<span class="theme-prev" style="display:block;background:${t.css}"></span><span class="theme-name">${t.emoji} ${t.name}</span>`; b.addEventListener('click',()=>{ ensureAudio(); applyTheme(t.id); b.blur(); }); tg.appendChild(b); });
     const dr=$('diffRow'); dr.innerHTML=''; DIFFS.forEach(d=>{ const b=document.createElement('button'); b.className='chip'; b.type='button'; b.dataset.id=d.id; b.textContent=`${d.emoji} ${d.name}`; b.addEventListener('click',()=>{ ensureAudio(); applyDiff(d.id); b.blur(); }); dr.appendChild(b); });
+    const ss=$('snakeSizeRow'); if(ss){ ss.innerHTML=''; [['small','صغير'],['medium','متوسط'],['large','كبير']].forEach(([id,label])=>{ const b=document.createElement('button'); b.className='chip'; b.type='button'; b.dataset.id=id; b.textContent=label; b.addEventListener('click',()=>{ ensureAudio(); applySnakeSize(id); b.blur(); }); ss.appendChild(b); }); }
     settings.walls = false; settings.obs = false;
     const toggles=[['tgGrid','grid'],['tgNature','nature'],['tgShake','shake']];
     toggles.forEach(([id,key])=>{ const el=$(id); if(!el) return; syncToggle(id, settings[key]); el.addEventListener('click',()=>{ ensureAudio(); settings[key]=!settings[key]; syncToggle(id, settings[key]); save(); sClick(); if(key==='nature'){ duckMusic(); } el.blur(); }); });
@@ -392,5 +399,5 @@
     if('ResizeObserver' in window) new ResizeObserver(()=>resize()).observe(boardWrap); window.addEventListener('resize',resize);
   }
 
-  load(); buildUI(); syncSound(); init3D(); resize(); applyCreature(settings.creature,true); applyTheme(settings.theme,true); applyDiff(settings.diff,true); sync3DTheme(); $('footerProfile').textContent = profile.name; updateStatsUI(); updateStageUI(); newRun(true); updateMenuChips(); syncPause(); bindEvents(); show('ovMenu'); requestAnimationFrame(loop);
+  load(); buildUI(); syncSound(); init3D(); resize(); applyCreature(settings.creature,true); applyTheme(settings.theme,true); applyDiff(settings.diff,true); applySnakeSize(settings.snakeSize||'medium',true); sync3DTheme(); $('footerProfile').textContent = profile.name; updateStatsUI(); updateStageUI(); newRun(true); updateMenuChips(); syncPause(); bindEvents(); show('ovMenu'); requestAnimationFrame(loop);
 })();

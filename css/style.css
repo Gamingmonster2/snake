@@ -155,3 +155,7 @@ footer{display:none}
 .hud{margin:0 0 8px}
 .dpad{margin-top:8px}
 @media (pointer:coarse),(max-width:720px){.board-wrap{width:min(100vw - 12px, calc(100dvh - 240px));height:min(100vw - 12px, calc(100dvh - 240px))}}
+
+.dpad{display:grid}
+@media (max-width:520px){.dpad{grid-template-columns:repeat(3,52px);grid-auto-rows:46px}.dpad button{font-size:17px}}
+
