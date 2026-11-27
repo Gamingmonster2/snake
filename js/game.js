@@ -129,6 +129,7 @@
   // ===== 3D (Three.js) =====
   let use3D=false, r3=null, sc3=null, cam3=null, amb3=null, dir3=null, arena3=null, grid3=null;
   let snakeMeshes=[], foodMesh=null, bonusMesh=null, floorMesh=null, headEyes=[];
+  let snakeModel=null, snakeModelReady=false, snakeMixer=null;
   const v3 = (x,y,z)=> new THREE.Vector3(x,y,z);
   function cellTo3D(x,y){ const s=1; return { x: (x - COLS/2 + 0.5)*s, z: (y - ROWS/2 + 0.5)*s }; }
   function disposeMesh(m){ if(!m) return; if(m.geometry) m.geometry.dispose(); if(m.material){ if(Array.isArray(m.material)) m.material.forEach(x=>x.dispose()); else m.material.dispose(); } if(m.parent) m.parent.remove(m); }
@@ -159,6 +160,7 @@
       const tbar=0.18, hbar=0.25, len=COLS+0.4;
       const bars=[{x:0,z:-(ROWS/2+0.2),sx:len,sz:tbar},{x:0,z:(ROWS/2+0.2),sx:len,sz:tbar},{x:-(COLS/2+0.2),z:0,sx:tbar,sz:ROWS+0.4},{x:(COLS/2+0.2),z:0,sx:tbar,sz:ROWS+0.4}];
       bars.forEach(b=>{ const g=new THREE.BoxGeometry(b.sx,hbar,b.sz); const m=new THREE.Mesh(g, frameMat.clone()); m.position.set(b.x,0.08,b.z); sc3.add(m); });
+      loadSnakeModel();
       use3D = true;
     }catch(e){ use3D=false; }
   }
@@ -170,6 +172,28 @@
     if(grid3 && grid3.material){ const gcol = t.lcd?0x2f3f14:parseInt((t.wall||'#6b5cff').replace('#',''),16); if(grid3.material.color) grid3.material.color.setHex(gcol); }
     if(dir3) dir3.color.setHex(parseInt((t.ui[0]||'#ffffff').replace('#',''),16));
   }
+  function loadSnakeModel(){
+    if(!window.THREE || !THREE.GLTFLoader || !sc3) return;
+    new THREE.GLTFLoader().load('./assets/models/snake_quaternius.glb', (gltf)=>{
+      const model=gltf.scene;
+      const group=new THREE.Group(); group.add(model);
+      const box=new THREE.Box3().setFromObject(model);
+      const size=box.getSize(new THREE.Vector3());
+      const center=box.getCenter(new THREE.Vector3());
+      const maxDim=Math.max(size.x,size.y,size.z)||1;
+      const scale=0.95/maxDim;
+      model.scale.setScalar(scale);
+      model.position.set(-center.x*scale, -center.y*scale + size.y*scale*0.5, -center.z*scale);
+      group.visible=false; sc3.add(group);
+      snakeModel=group;
+      snakeMixer=new THREE.AnimationMixer(model);
+      if(gltf.animations && gltf.animations.length){
+        const clip=gltf.animations.find(a=>/jump/i.test(a.name)) || gltf.animations[0];
+        snakeMixer.clipAction(clip).play();
+      }
+      snakeModelReady=true;
+    }, undefined, ()=>{});
+  }
   function makeSnakeMat(col){ return new THREE.MeshStandardMaterial({ color: new THREE.Color(col), emissive: new THREE.Color(col), emissiveIntensity:0.35, metalness:0.25, roughness:0.35 }); }
   function ensureSnakeMeshes(){
     if(!use3D) return;
@@ -179,12 +203,15 @@
   function update3DObjects(now,t){
     if(!use3D) return;
     ensureSnakeMeshes();
+    const useRealSnake = snakeModelReady && settings.creature==='snake';
+    if(snakeModel) snakeModel.visible = useRealSnake;
     const n=G.snake.length;
     for(let i=0;i<n;i++){
       const p=slidePos(i,t); const pos=cellTo3D(p.x,p.y);
       const m=snakeMeshes[i]; m.position.set(pos.x, i===0?0.42:0.34, pos.z);
       const col=segColor(i,n,now); if(m.material){ m.material.color.set(col); m.material.emissive.set(col); m.material.emissiveIntensity = i===0?0.75:0.22; }
       const sc = i===0?1.08:Math.max(0.72, 0.95 - i*0.01);
+      m.visible = !useRealSnake;
       if(i===0){ m.scale.set(sc*1.15, 0.72, sc*1.35); m.rotation.y = Math.atan2(G.dir.x, G.dir.y); }
       else { m.scale.set(sc, 0.82, sc); m.rotation.y = 0; }
     }
@@ -196,7 +223,8 @@
       const hp = cellTo3D(slidePos(0,t).x, slidePos(0,t).y);
       const ang = Math.atan2(G.dir.x, G.dir.y);
       const fx = Math.sin(ang), fz = Math.cos(ang); const rx = Math.cos(ang), rz = -Math.sin(ang);
-      headEyes.forEach((eye,idx)=>{ const side = idx===0?-1:1; eye.position.set(hp.x + fx*0.55 + rx*0.18*side, 0.52, hp.z + fz*0.55 + rz*0.18*side); eye.material.emissiveIntensity = 1.8 + Math.sin(now*0.008+idx)*0.6; });
+      headEyes.forEach((eye,idx)=>{ const side = idx===0?-1:1; eye.visible = !useRealSnake; eye.position.set(hp.x + fx*0.55 + rx*0.18*side, 0.52, hp.z + fz*0.55 + rz*0.18*side); eye.material.emissiveIntensity = 1.8 + Math.sin(now*0.008+idx)*0.6; });
+      if(useRealSnake && snakeModel){ snakeModel.position.set(hp.x, 0.25, hp.z); snakeModel.rotation.y = ang + Math.PI/2; }
     }
     if(G.food){
       if(!foodMesh){ const geo=new THREE.SphereGeometry(0.32,18,14); const mat=new THREE.MeshStandardMaterial({color:0xff4d6d, emissive:0xff2ea6, emissiveIntensity:0.5, metalness:0.2, roughness:0.3}); foodMesh=new THREE.Mesh(geo,mat); sc3.add(foodMesh); }
@@ -211,7 +239,7 @@
     if(grid3) grid3.visible = !!settings.grid;
     cam3.position.x = Math.sin(now*0.00008)*0.6; cam3.lookAt(0,0,0);
   }
-  function render3D(now,dt){ if(!use3D||!r3) return; const t=(G.mode==='playing'||G.mode==='menu'||G.mode==='paused'||G.mode==='countdown')?clamp(G.acc/G.tick,0,1):1; update3DObjects(now,t); r3.render(sc3,cam3); }
+  function render3D(now,dt){ if(!use3D||!r3) return; const t=(G.mode==='playing'||G.mode==='menu'||G.mode==='paused'||G.mode==='countdown')?clamp(G.acc/G.tick,0,1):1; update3DObjects(now,t); if(snakeMixer) snakeMixer.update(Math.max(0,(dt||0)/1000)); r3.render(sc3,cam3); }
   const G = {
     mode:'menu', demo:true, won:false,
     snake:[], prev:[], dir:{x:1,y:0}, queue:[], grow:0,
