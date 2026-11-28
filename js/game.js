@@ -47,7 +47,7 @@
   ];
 
   const STAGES = [
-    { id: 1, name: 'المرج الهادئ', desc: 'تعلّم الأساسيات', goal: 6, obs: 0, walls: false, speedMul: 1.05 },
+    { id: 1, name: 'المرج الهادئ', desc: 'تعلّم الأساسيات', goal: 4, obs: 0, walls: false, speedMul: 1.05 },
     { id: 2, name: 'غابة التحدي', desc: 'تدرّج في السرعة', goal: 10, obs: 0, walls: false, speedMul: 1.00 },
     { id: 3, name: 'وادي الرياح', desc: 'سرعة أعلى', goal: 14, obs: 0, walls: false, speedMul: 0.94 },
     { id: 4, name: 'كهوف النيون', desc: 'تحدٍ أسرع', goal: 18, obs: 0, walls: false, speedMul: 0.90 },
@@ -252,7 +252,8 @@
     score:0, apples:0, stageIndex:0, stageFood:0, tick:135, acc:0, gt:0,
     nextBonusAt:8000, countStart:0, countStep:-1, fastCount:false,
     deathAt:0, recordShown:false, shield:false, revive:false,
-    particles:[], floaters:[], rings:[], ambient:[]
+    particles:[], floaters:[], rings:[], ambient:[],
+    projectiles:[], beams:[]
   };
   const creature = () => CREATURE[settings.creature];
   const theme = () => THEME[settings.theme];
@@ -272,7 +273,19 @@
 
   const keyOf=(x,y)=>x+','+y;
   function freeCells(extra){ const occ=new Set(); G.snake.forEach(p=>occ.add(keyOf(p.x,p.y))); G.obstacles.forEach(p=>occ.add(keyOf(p.x,p.y))); if(G.food) occ.add(keyOf(G.food.x,G.food.y)); if(G.bonus) occ.add(keyOf(G.bonus.x,G.bonus.y)); if(extra) occ.add(keyOf(extra.x,extra.y)); const out=[]; for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++) if(!occ.has(keyOf(x,y))) out.push({x,y}); return out; }
-  function spawnFood(){ const f=freeCells(); if(!f.length){ G.food=null; return false; } G.food=pick(f); return true; }
+  function spawnFood(){ const f=freeCells(); if(!f.length){ G.food=null; return false; }
+    // Early stages: put target right in front of the snake when possible
+    if(!G.demo && G.stageIndex < 2){
+      const head=G.snake[0]||{x:10,y:10}, d=G.dir||{x:1,y:0};
+      const ahead={ x:(head.x+d.x+COLS)%COLS, y:(head.y+d.y+ROWS)%ROWS };
+      if(f.some(p=>p.x===ahead.x&&p.y===ahead.y)){ G.food=ahead; return true; }
+      const front=f.filter(p=>{ const dx=p.x-head.x, dy=p.y-head.y; return (d.x!==0 && dx===d.x) || (d.y!==0 && dy===d.y); });
+      if(front.length){ G.food=pick(front); return true; }
+      // choose nearest
+      f.sort((a,b)=> (Math.abs(a.x-head.x)+Math.abs(a.y-head.y)) - (Math.abs(b.x-head.x)+Math.abs(b.y-head.y)) );
+      G.food=f[0]; return true;
+    }
+    G.food=pick(f); return true; }
   function spawnBonus(){ const f=freeCells(); if(!f.length) return; const p=pick(f); const star=Math.random()<0.55; const cr=creature(); const extra=cr.id==='penguin'?1500:0; G.bonus={x:p.x,y:p.y,star,emoji:star?'⭐':'💎',worth:Math.round((star?50:30)*(cr.id==='penguin'?1.5:1)),grow:star?2:1,life:(star?6500:8000)+extra,born:G.gt}; }
   function spawnObstacles(count){ const head=G.snake[0]||{x:10,y:10}; let f=freeCells().filter(p=>Math.max(Math.abs(p.x-head.x),Math.abs(p.y-head.y))>3); for(let i=0;i<count&&f.length;i++){ const idx=irand(0,f.length-1), p=f.splice(idx,1)[0]; G.obstacles.push(p); f=f.filter(q=>Math.abs(q.x-p.x)+Math.abs(q.y-p.y)>1); } }
   function hitsBody(nx,ny,ignoreTail){ const lim=G.snake.length-(ignoreTail?1:0); for(let i=0;i<lim;i++) if(G.snake[i].x===nx&&G.snake[i].y===ny) return true; return false; }
@@ -283,7 +296,7 @@
 
   function updateStageUI(){ const st=stage(); $('stageName').textContent = `مرحلة ${st.id}: ${st.name}`; $('stageDesc').textContent = st.desc; const goal=st.goal; const prog=clamp(G.stageFood/goal,0,1); $('stageProg').style.width = (prog*100)+'%'; $('stageTarget').textContent = `اجمع ${goal} طعام لإكمال المرحلة • بدون حواجز (التفاف حر)`; $('hudGoal').textContent = `${Math.min(G.stageFood,goal)}/${goal}`; $('hudLevel').textContent = String(st.id); }
 
-  function newRun(demo){ G.demo=demo; G.won=false; G.snake=[{x:10,y:10},{x:9,y:10},{x:8,y:10},{x:7,y:10}]; G.prev=G.snake.map(p=>({...p})); G.dir={x:1,y:0}; G.queue=[]; G.grow=0; G.score=0; G.apples=0; G.stageFood=0; G.acc=0; G.gt=0; G.obstacles=[]; G.bonus=null; G.nextBonusAt=rand(6000,10000); G.particles=[]; G.floaters=[]; G.rings=[]; G.recordShown=false; const cr=creature(); G.shield = (cr.id==='turtle'); G.revive = (cr.id==='phoenix'); settings.walls = false; settings.obs = false; syncToggle('tgWalls', false); syncToggle('tgObs', false); G.tick = demo?140:calcTick(); spawnFood(); $('hudBestBox').classList.remove('record'); updateStageUI(); updateHUD(); }
+  function newRun(demo){ G.demo=demo; G.won=false; G.snake=[{x:10,y:10},{x:9,y:10},{x:8,y:10},{x:7,y:10}]; G.prev=G.snake.map(p=>({...p})); G.dir={x:1,y:0}; G.queue=[]; G.grow=0; G.score=0; G.apples=0; G.stageFood=0; G.acc=0; G.gt=0; G.obstacles=[]; G.bonus=null; G.nextBonusAt=rand(6000,10000); G.particles=[]; G.floaters=[]; G.rings=[]; G.projectiles=[]; G.beams=[]; G.recordShown=false; const cr=creature(); G.shield = (cr.id==='turtle'); G.revive = (cr.id==='phoenix'); settings.walls = false; settings.obs = false; syncToggle('tgWalls', false); syncToggle('tgObs', false); G.tick = demo?140:calcTick(); spawnFood(); $('hudBestBox').classList.remove('record'); updateStageUI(); updateHUD(); }
 
   function die(now, reason='hit'){ if(G.demo){ burst((G.snake[0].x+.5)*cell,(G.snake[0].y+.5)*cell,10,[creature().glow||'#9bbc0f','#fff']); newRun(true); return; }
     // turtle shield
@@ -293,8 +306,37 @@
     if(G.revive){ G.revive=false; toast('🔥 عنقاء النيون بعثت من جديد!'); sBonus(); confetti(); const head=G.snake[0]||{x:10,y:10}; G.snake=[{x:head.x,y:head.y},{x:(head.x-1+COLS)%COLS,y:head.y},{x:(head.x-2+COLS)%COLS,y:head.y},{x:(head.x-3+COLS)%COLS,y:head.y}]; G.prev=G.snake.map(p=>({...p})); G.dir={x:1,y:0}; G.queue=[]; G.grow=0; G.obstacles=[]; return; }
     G.mode='dying'; G.deathAt=now; sDeath(); const t=theme(); burst((G.snake[0].x+.5)*cell,(G.snake[0].y+.5)*cell,26,[t.lcd?'#2f3f14':'#ff3b5c', creature().glow||'#fff', '#ffb020']); if(settings.shake){ device.classList.remove('shake'); void device.offsetWidth; device.classList.add('shake'); } syncPause(); duckMusic(); }
 
-  function advanceStage(){ const st=stage(); const finished = G.stageFood >= st.goal; if(!finished) return; if(G.stageIndex < STAGES.length-1){ G.stageIndex++; profile.unlockedStage = Math.max(profile.unlockedStage, G.stageIndex+1); save(); toast(`🗺️ مرحلة جديدة: ${stage().name}`); sLevel(); ring(G.snake[0], theme().wall); G.obstacles=[]; G.tick = calcTick(); updateStageUI(); } else { G.won = true; G.score += 1000; stats.xp += 200; finishOver(true); } }
+  function advanceStage(){ const st=stage(); const finished = G.stageFood >= st.goal; if(!finished) return; if(G.stageIndex < STAGES.length-1){ G.stageIndex++; profile.unlockedStage = Math.max(profile.unlockedStage, G.stageIndex+1); save(); toast(`🗺️ مرحلة جديدة: ${stage().name}`); sLevel(); confetti(); ring(G.snake[0], theme().wall); G.obstacles=[]; G.tick = calcTick(); updateStageUI(); } else { G.won = true; G.score += 1000; stats.xp += 200; save(); finishOver(true); } }
 
+  function shoot(){
+    if(G.mode!=='playing') return;
+    const head=G.snake[0]; if(!head) return;
+    const d=G.dir||{x:1,y:0}; const cr=creature(); const t=theme(); const now=performance.now();
+    const ox=(head.x+0.5+d.x*0.35)*cell, oy=(head.y+0.5+d.y*0.35)*cell;
+    // scan ahead for target
+    for(let k=1;k<=COLS;k++){
+      const nx=(head.x+d.x*k+COLS)%COLS, ny=(head.y+d.y*k+ROWS)%ROWS;
+      const ex=(nx+0.5)*cell, ey=(ny+0.5)*cell;
+      if(G.food && G.food.x===nx && G.food.y===ny){
+        G.beams.push({x1:ox,y1:oy,x2:ex,y2:ey,born:now,life:220,col:t.lcd?'#2f3f14':'#ff5ca8'});
+        const at={x:nx,y:ny}; eatBurst(at); ring(at,'#ff5ca8');
+        const gain=Math.round(15*cr.score); G.score+=gain; stats.xp+=3; stats.food++;
+        floater(at,'+'+gain+' 🎯', t.lcd?'#2f3f14':'#ff5ca8'); sBonus(); toast('🎯 هدف! +'+gain);
+        G.food=null; spawnFood(); checkRecord(); updateHUD(); save(); return;
+      }
+      if(G.bonus && G.bonus.x===nx && G.bonus.y===ny){
+        G.beams.push({x1:ox,y1:oy,x2:ex,y2:ey,born:now,life:240,col:'#ffc233'});
+        const b=G.bonus, at={x:nx,y:ny}; eatBurst(at); ring(at,b.star?'#ffc233':'#5aa2ff');
+        const worth=Math.round(b.worth*1.5); G.score+=worth; stats.xp+=Math.round(worth/5); G.grow+=b.grow;
+        floater(at,'+'+worth+' 🔫', b.star?'#ffc233':'#5aa2ff'); sBonus(); confetti(); toast(b.star?'⭐ نجمة + هدف! +'+worth:'💎 +'+worth);
+        G.bonus=null; G.nextBonusAt=G.gt+rand(9000,16000); checkRecord(); updateHUD(); save(); return;
+      }
+    }
+    // miss
+    G.beams.push({x1:ox,y1:oy,x2:ox+d.x*cell*2,y2:oy+d.y*cell*2,born:now,life:160,col:'rgba(255,255,255,.5)'});
+    sClick();
+  }
+  function checkRecord(){ if(stats.best>0 && G.score>stats.best && !G.recordShown){ G.recordShown=true; toast('👑 تجاوزت رقمك القياسي!'); $('hudBestBox').classList.add('record'); } }
   function step(now){ if(G.demo) autopilot(); if(G.queue.length) G.dir = G.queue.shift(); let nx=G.snake[0].x+G.dir.x, ny=G.snake[0].y+G.dir.y; nx=(nx+COLS)%COLS; ny=(ny+ROWS)%ROWS; const selfHit = hitsBody(nx,ny,G.grow===0); if(selfHit){ die(now,'self'); return; } G.prev=G.snake.map(p=>({...p})); G.snake.unshift({x:nx,y:ny}); if(G.grow>0) G.grow--; else G.snake.pop();
     const cr=creature();
     if(G.food && nx===G.food.x && ny===G.food.y){ const at={x:nx,y:ny}; eatBurst(at); if(!G.demo){ const gain=Math.round(10*cr.score); G.score+=gain; G.apples++; G.stageFood++; stats.food++; stats.xp += Math.round(2*cr.score); G.grow += cr.grow; floater(at,'+'+gain, theme().lcd?'#2f3f14':'#fff'); sEat(G.apples); if(G.stageFood>=stage().goal){ advanceStage(); } if(stats.best>0 && G.score>stats.best && !G.recordShown){ G.recordShown=true; toast('👑 تجاوزت رقمك القياسي!'); $('hudBestBox').classList.add('record'); } } else if(G.snake.length<14) G.grow+=1; const ok=spawnFood(); if(!ok){ if(G.demo){ newRun(true); return; } G.won=true; G.score+=1000; finishOver(true); return; } if(!G.demo){ updateHUD(); updateStageUI(); } }
@@ -328,8 +370,8 @@
   function drawSnake(now,t){ const cr=creature(), n=G.snake.length; const dying=G.mode==='dying', dp=dying?clamp((now-G.deathAt)/750,0,1):0; const pts=[]; for(let i=0;i<n;i++) pts.push(slidePos(i,t)); const w=cell*0.66, r=w/2; c.save(); if(dying) c.globalAlpha=1-dp*0.8; if(cr.glow){ c.save(); c.beginPath(); for(let i=0;i<n;i++){ const q=i?wrapAdj(pts[i-1],pts[i]):pts[0]; const X=(q.x+.5)*cell,Y=(q.y+.5)*cell; i?c.lineTo(X,Y):c.moveTo(X,Y);} c.strokeStyle=cr.glow; c.globalAlpha=(dying?1-dp:1)*0.28; c.lineWidth=w*1.25; c.lineJoin='round'; c.lineCap='round'; c.shadowColor=cr.glow; c.shadowBlur=cell*0.8; c.stroke(); c.restore(); } c.lineCap='round'; c.lineJoin='round'; for(let i=n-1;i>=0;i--){ const p=pts[i], X=(p.x+.5)*cell, Y=(p.y+.5)*cell, col=segColor(i,n,now); if(i<n-1){ const q=wrapAdj(p,pts[i+1]); c.strokeStyle=col; c.lineWidth=w; c.beginPath(); c.moveTo(X,Y); c.lineTo((q.x+.5)*cell,(q.y+.5)*cell); c.stroke(); } c.fillStyle=col; c.beginPath(); c.arc(X,Y,i===0?cell*0.42:r,0,TAU); c.fill(); } // head emblem
     if(cr.id!=='snake'){ drawEmoji(cr.emoji,(pts[0].x+.5)*cell,(pts[0].y+.5)*cell,cell*0.55); } else { headDetails(pts[0],now); }
     c.restore(); }
-  function drawFx(now){ const t=theme(); c.save(); for(const rg of G.rings){ const p=clamp((now-rg.born)/rg.life,0,1); c.globalAlpha=(1-p)*0.8; c.strokeStyle=rg.col; c.lineWidth=3; c.beginPath(); c.arc(rg.x,rg.y,p*cell*4+cell*0.4,0,TAU); c.stroke(); } c.globalAlpha=1; if(!t.lcd) c.globalCompositeOperation='lighter'; for(const p of G.particles){ c.globalAlpha=clamp(p.life/p.max,0,1); c.fillStyle=p.col; c.beginPath(); c.arc(p.x,p.y,p.s,0,TAU); c.fill(); } c.globalCompositeOperation='source-over'; c.globalAlpha=1; for(const f of G.floaters){ const p=clamp((now-f.born)/f.life,0,1); c.globalAlpha=1-p; c.fillStyle=f.col; c.font=`800 ${Math.round(cell*0.5)}px Cairo,sans-serif`; c.textAlign='center'; c.textBaseline='middle'; c.fillText(f.text,f.x,f.y-p*cell*0.9); } c.restore(); }
-  function updateFx(dt,now){ let w=0; for(const p of G.particles){ p.life-=dt; if(p.life<=0) continue; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=0.995; p.vy*=0.995; p.vy+=0.00012*dt; G.particles[w++]=p; } G.particles.length=w; G.floaters=G.floaters.filter(f=>now-f.born<f.life); G.rings=G.rings.filter(r=>now-r.born<r.life); if(G.mode==='playing'||G.mode==='menu'){ if(G.bonus && G.gt-G.bonus.born>G.bonus.life){ G.bonus=null; G.nextBonusAt=G.gt+rand(9000,16000); } if(!G.bonus && G.gt>=G.nextBonusAt){ spawnBonus(); if(!G.bonus) G.nextBonusAt=G.gt+5000; } } }
+  function drawFx(now){ const t=theme(); c.save(); for(const bm of G.beams){ const p=clamp((now-bm.born)/bm.life,0,1); c.globalAlpha=(1-p)*0.85; c.strokeStyle=bm.col||'#ff5ca8'; c.lineWidth=3; c.shadowColor=bm.col||'#ff5ca8'; c.shadowBlur=t.lcd?0:10; c.beginPath(); c.moveTo(bm.x1,bm.y1); c.lineTo(bm.x2,bm.y2); c.stroke(); } c.shadowBlur=0; for(const rg of G.rings){ const p=clamp((now-rg.born)/rg.life,0,1); c.globalAlpha=(1-p)*0.8; c.strokeStyle=rg.col; c.lineWidth=3; c.beginPath(); c.arc(rg.x,rg.y,p*cell*4+cell*0.4,0,TAU); c.stroke(); } c.globalAlpha=1; if(!t.lcd) c.globalCompositeOperation='lighter'; for(const p of G.particles){ c.globalAlpha=clamp(p.life/p.max,0,1); c.fillStyle=p.col; c.beginPath(); c.arc(p.x,p.y,p.s,0,TAU); c.fill(); } c.globalCompositeOperation='source-over'; c.globalAlpha=1; for(const f of G.floaters){ const p=clamp((now-f.born)/f.life,0,1); c.globalAlpha=1-p; c.fillStyle=f.col; c.font=`800 ${Math.round(cell*0.5)}px Cairo,sans-serif`; c.textAlign='center'; c.textBaseline='middle'; c.fillText(f.text,f.x,f.y-p*cell*0.9); } c.restore(); }
+  function updateFx(dt,now){ let w=0; for(const p of G.particles){ p.life-=dt; if(p.life<=0) continue; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=0.995; p.vy*=0.995; p.vy+=0.00012*dt; G.particles[w++]=p; } G.particles.length=w; G.floaters=G.floaters.filter(f=>now-f.born<f.life); G.rings=G.rings.filter(r=>now-r.born<r.life); G.beams=G.beams.filter(b=>now-b.born<b.life); if(G.mode==='playing'||G.mode==='menu'){ if(G.bonus && G.gt-G.bonus.born>G.bonus.life){ G.bonus=null; G.nextBonusAt=G.gt+rand(9000,16000); } if(!G.bonus && G.gt>=G.nextBonusAt){ spawnBonus(); if(!G.bonus) G.nextBonusAt=G.gt+5000; } } }
   function render(now,dt){ if(!W) return;
     if(use3D && r3){ render3D(now,dt); return; }
     c.fillStyle=bgGrad||'#0b0620'; c.fillRect(0,0,W,H); if(nebulaCv){ c.save(); c.drawImage(nebulaCv,-24+Math.sin(now*0.00008)*22,-14+Math.cos(now*0.0001)*12); c.restore(); } drawAmbient(dt,now); drawGridWalls(); drawFood(now); drawBonus(now); const t=(G.mode==='playing'||G.mode==='menu'||G.mode==='paused'||G.mode==='countdown')?clamp(G.acc/G.tick,0,1):1; drawSnake(now,t); drawFx(now); if(G.mode==='dying'){ const p=clamp((now-G.deathAt)/750,0,1); c.save(); c.globalAlpha=0.32*(1-p)*(0.5+0.5*Math.sin(now/40)); c.fillStyle=theme().lcd?'#2f3f14':'#ff3b5c'; c.fillRect(0,0,W,H); c.restore(); } }
@@ -372,10 +414,11 @@
   function openDrawer(){ const dr=$('settingsDrawer'), bd=$('drawerBackdrop'); if(dr){ dr.classList.add('open'); dr.setAttribute('aria-hidden','false'); } if(bd) bd.classList.remove('hidden'); }
   function closeDrawer(){ const dr=$('settingsDrawer'), bd=$('drawerBackdrop'); if(dr){ dr.classList.remove('open'); dr.setAttribute('aria-hidden','true'); } if(bd) bd.classList.add('hidden'); }
   function bindEvents(){
-    document.addEventListener('keydown',e=>{ if(e.ctrlKey||e.metaKey||e.altKey) return; const code=e.code; if(code==='Escape'){ closeDrawer(); return; } if(code==='Space'){ if(e.target && e.target.closest && e.target.closest('button,input')) return; e.preventDefault(); if(e.repeat) return; pauseBtnAction(); return; } if(code==='KeyM'){ if(!e.repeat) toggleSound(); return; } if(code==='KeyR'){ if(!e.repeat){ e.preventDefault(); startGame(); } return; } const d=DIRS[code]; if(d){ e.preventDefault(); dirInput(d); } });
+    document.addEventListener('keydown',e=>{ if(e.ctrlKey||e.metaKey||e.altKey) return; const code=e.code; if(code==='Escape'){ closeDrawer(); return; } if(code==='Space'){ if(e.target && e.target.closest && e.target.closest('button,input')) return; e.preventDefault(); if(e.repeat) return; pauseBtnAction(); return; } if(code==='KeyM'){ if(!e.repeat) toggleSound(); return; } if(code==='KeyR'){ if(!e.repeat){ e.preventDefault(); startGame(); } return; } if(code==='KeyX'||code==='KeyF'||code==='KeyZ'){ if(!e.repeat) shoot(); return; } const d=DIRS[code]; if(d){ e.preventDefault(); dirInput(d); } });
     document.addEventListener('pointerdown',()=>ensureAudio(),{once:true});
     $('btnStart').addEventListener('click',startGame); $('btnAgain').addEventListener('click',startGame); $('btnResume').addEventListener('click',resumeGame); $('btnRestartP').addEventListener('click',startGame); $('btnMenu').addEventListener('click',()=>{ ensureAudio(); sClick(); backToMenu(); });
     $('btnPause').addEventListener('click',e=>{ pauseBtnAction(); e.currentTarget.blur(); }); $('btnRestart').addEventListener('click',e=>{ startGame(); e.currentTarget.blur(); }); $('btnSound').addEventListener('click',e=>{ toggleSound(); e.currentTarget.blur(); });
+    $('btnShoot')?.addEventListener('click',e=>{ ensureAudio(); shoot(); e.currentTarget.blur(); });
     $('btnAccount').addEventListener('click',e=>{ ensureAudio(); sClick(); if(G.mode==='playing') pauseGame(); openAccount(); e.currentTarget.blur(); });
     $('btnCloseAccount').addEventListener('click',()=>{ sClick(); closeAccount(); });
     $('btnSaveProfile').addEventListener('click',()=>{ const v=$('profileName').value.trim(); profile.name = v || 'لاعب محلي'; save(); $('footerProfile').textContent = profile.name; $('profileHint').textContent='تم الحفظ محليًا ✅'; toast('تم حفظ الملف الشخصي'); sClick(); });
@@ -385,11 +428,11 @@
     $('btnSettings')?.addEventListener('click',e=>{ ensureAudio(); sClick(); openDrawer(); e.currentTarget.blur(); });
     $('btnCloseDrawer')?.addEventListener('click',e=>{ sClick(); closeDrawer(); e.currentTarget.blur(); });
     $('drawerBackdrop')?.addEventListener('click',()=>{ closeDrawer(); });
-    [['dpUp',{x:0,y:-1}],['dpDown',{x:0,y:1}],['dpLeft',{x:-1,y:0}],['dpRight',{x:1,y:0}]].forEach(([id,d])=>$(id).addEventListener('pointerdown',e=>{ e.preventDefault(); dirInput(d); }));
+    [['dpUp',{x:0,y:-1}],['dpDown',{x:0,y:1}],['dpLeft',{x:-1,y:0}],['dpRight',{x:1,y:0}]].forEach(([id,d])=>{ const el=$(id); if(!el) return; el.addEventListener('pointerdown',e=>{ e.preventDefault(); dirInput(d); }); el.addEventListener('click',e=>{ e.preventDefault(); dirInput(d); }); });
     $('dpMid').addEventListener('pointerdown',e=>{ e.preventDefault(); pauseBtnAction(); });
 
-    let px=0,py=0,pid=null; boardWrap.addEventListener('pointerdown',e=>{ if(e.target.closest('button,input')) return; pid=e.pointerId; px=e.clientX; py=e.clientY; try{boardWrap.setPointerCapture(pid);}catch(err){} });
-    boardWrap.addEventListener('pointerup',e=>{ if(pid===null||e.pointerId!==pid) return; pid=null; if(e.target.closest('button,input')) return; const dx=e.clientX-px, dy=e.clientY-py; if(Math.max(Math.abs(dx),Math.abs(dy))>24){ dirInput(Math.abs(dx)>Math.abs(dy)?{x:Math.sign(dx),y:0}:{x:0,y:Math.sign(dy)}); } else { if(G.mode==='menu') startGame(); else if(G.mode==='paused') resumeGame(); } });
+    let px=0,py=0,pid=null; boardWrap.addEventListener('pointerdown',e=>{ if(e.target.closest('button,input')) return; e.preventDefault(); pid=e.pointerId; px=e.clientX; py=e.clientY; try{boardWrap.setPointerCapture(pid);}catch(err){} });
+    boardWrap.addEventListener('pointerup',e=>{ if(pid===null||e.pointerId!==pid) return; pid=null; if(e.target.closest('button,input')) return; const dx=e.clientX-px, dy=e.clientY-py; if(Math.max(Math.abs(dx),Math.abs(dy))>24){ dirInput(Math.abs(dx)>Math.abs(dy)?{x:Math.sign(dx),y:0}:{x:0,y:Math.sign(dy)}); } else { if(G.mode==='playing') shoot(); else if(G.mode==='menu') startGame(); else if(G.mode==='paused') resumeGame(); } });
     boardWrap.addEventListener('pointercancel',()=>{pid=null;});
 
     document.addEventListener('visibilitychange',()=>{ if(document.hidden){ if(G.mode==='playing') pauseGame(); if(ctx) ctx.suspend().catch(()=>{});} else if(ctx && settings.sound) ctx.resume().catch(()=>{}); });

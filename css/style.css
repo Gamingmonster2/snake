@@ -159,3 +159,20 @@ footer{display:none}
 .dpad{display:grid}
 @media (max-width:520px){.dpad{grid-template-columns:repeat(3,52px);grid-auto-rows:46px}.dpad button{font-size:17px}}
 
+
+/* True fullscreen game */
+html,body{width:100%;height:100%;overflow:hidden;background:#070312}
+body{margin:0}
+footer,.brand,.hint-keys{display:none!important}
+.topbar{position:fixed;top:0;left:0;right:0;z-index:50;min-height:52px;padding:6px 10px;background:transparent!important;border:none!important;backdrop-filter:none!important;pointer-events:none}
+.topbar .top-actions{pointer-events:auto;margin-inline-start:auto}
+.layout{width:100vw!important;height:100dvh!important;min-height:100dvh!important;max-width:none!important;margin:0!important;padding:0!important;display:block!important;overflow:hidden!important}
+.stage-col{width:100%;height:100%}
+.device{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;min-height:0!important;max-width:none!important;margin:0!important;padding:0!important;border-radius:0!important;border:none!important;box-shadow:none!important;background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;overflow:hidden!important}
+.board-wrap{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;margin:0!important;aspect-ratio:auto!important;border-radius:0!important;border:none!important}
+#game{position:absolute;inset:0;width:100%;height:100%}
+.hud{position:absolute;top:56px;left:8px;right:8px;z-index:12;margin:0!important;gap:6px;pointer-events:auto}
+.hud-item{background:rgba(7,3,18,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.dpad{position:absolute!important;bottom:14px;left:50%;transform:translateX(-50%);z-index:13;margin:0!important;display:grid!important;background:transparent}
+.dpad button{background:rgba(7,3,18,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+@media(max-width:520px){.hud{top:54px}.dpad{grid-template-columns:repeat(3,54px);grid-auto-rows:48px}.hud-item small{display:none}.hud-item b{font-size:16px}}
